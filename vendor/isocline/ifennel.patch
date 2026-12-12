@@ -1,0 +1,92 @@
+diff --git a/include/isocline.h b/include/isocline.h
+index 9843334..418efc3 100644
+--- a/include/isocline.h
++++ b/include/isocline.h
+@@ -280,6 +280,13 @@ typedef void (ic_highlight_fun_t)(ic_highlight_env_t* henv, const char* input, v
+ /// There can only be one highlight function, setting it again disables the previous one.
+ void ic_set_default_highlighter(ic_highlight_fun_t* highlighter, void* arg);
+ 
++/// (ifennel patch) Callback deciding whether the input is complete.
++/// When it returns false, Enter inserts a newline instead of submitting.
++typedef bool (ic_is_complete_fun_t)(const char* input, void* arg);
++
++/// (ifennel patch) Set the input completeness callback (NULL to disable).
++void ic_set_default_is_complete(ic_is_complete_fun_t* is_complete, void* arg);
++
+ /// Set the style of characters starting at position `pos`.
+ void ic_highlight(ic_highlight_env_t* henv, long pos, long count, const char* style );
+ 
+@@ -334,6 +341,11 @@ const char* ic_get_continuation_prompt_marker(void);
+ /// Returns the previous setting.
+ bool ic_enable_multiline( bool enable );
+ 
++/// (ifennel patch) Set the line continuation character (default '\\'):
++/// Enter after it at the end of a row inserts a newline. 0 disables it.
++/// Returns the previous character.
++char ic_set_multiline_eol(char eol);
++
+ /// Disable or enable sound (enabled by default).
+ /// A beep is used when tab cannot find any completion for example.
+ /// Returns the previous setting.
+diff --git a/src/editline.c b/src/editline.c
+index 4444e21..fecc00d 100644
+--- a/src/editline.c
++++ b/src/editline.c
+@@ -922,13 +922,19 @@ static char* edit_line( ic_env_t* env, const char* prompt_text )
+ 
+     // Operations that may return
+     if (c == KEY_ENTER) {
+-      if (!env->singleline_only && eb.pos > 0 && 
++      if (!env->singleline_only && eb.pos > 0 && env->multiline_eol != 0 &&
+            sbuf_string(eb.input)[eb.pos-1] == env->multiline_eol && 
+             edit_pos_is_at_row_end(env,&eb)) 
+       {
+         // replace line-continuation with newline
+         edit_multiline_eol(env,&eb);        
+       }
++      else if (!env->singleline_only && env->is_complete != NULL &&
++               !env->is_complete(sbuf_string(eb.input), env->is_complete_arg))
++      {
++        // (ifennel patch) incomplete input: continue on a new line
++        edit_insert_char(env, &eb, '\n');
++      }
+       else {
+         // otherwise done
+         break;
+diff --git a/src/env.h b/src/env.h
+index edfc100..11cdfbb 100644
+--- a/src/env.h
++++ b/src/env.h
+@@ -33,6 +33,8 @@ struct ic_env_s {
+   const char*     cprompt_marker;   // prompt marker for continuation lines (defaults to `prompt_marker`)
+   ic_highlight_fun_t* highlighter;  // highlight callback
+   void*           highlighter_arg;  // user state for the highlighter.
++  ic_is_complete_fun_t* is_complete; // input completeness callback (ifennel patch)
++  void*           is_complete_arg;  // user state for is_complete.
+   const char*     match_braces;     // matching braces, e.g "()[]{}"
+   const char*     auto_braces;      // auto insertion braces, e.g "()[]{}\"\"''"
+   char            multiline_eol;    // character used for multiline input ("\") (set to 0 to disable)
+diff --git a/src/isocline.c b/src/isocline.c
+index 3c1a0ca..8563d83 100644
+--- a/src/isocline.c
++++ b/src/isocline.c
+@@ -330,6 +330,19 @@ ic_public void ic_set_default_highlighter(ic_highlight_fun_t* highlighter, void*
+   env->highlighter_arg = arg;
+ }
+ 
++ic_public void ic_set_default_is_complete(ic_is_complete_fun_t* is_complete, void* arg) {
++  ic_env_t* env = ic_get_env(); if (env==NULL) return;
++  env->is_complete = is_complete;
++  env->is_complete_arg = arg;
++}
++
++ic_public char ic_set_multiline_eol(char eol) {
++  ic_env_t* env = ic_get_env(); if (env==NULL) return 0;
++  char prev = env->multiline_eol;
++  env->multiline_eol = eol;
++  return prev;
++}
++
+ 
+ ic_public void ic_free( void* p ) {
+   ic_env_t* env = ic_get_env(); if (env==NULL) return;

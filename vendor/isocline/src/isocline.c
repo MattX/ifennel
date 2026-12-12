@@ -330,6 +330,19 @@ ic_public void ic_set_default_highlighter(ic_highlight_fun_t* highlighter, void*
   env->highlighter_arg = arg;
 }
 
+ic_public void ic_set_default_is_complete(ic_is_complete_fun_t* is_complete, void* arg) {
+  ic_env_t* env = ic_get_env(); if (env==NULL) return;
+  env->is_complete = is_complete;
+  env->is_complete_arg = arg;
+}
+
+ic_public char ic_set_multiline_eol(char eol) {
+  ic_env_t* env = ic_get_env(); if (env==NULL) return 0;
+  char prev = env->multiline_eol;
+  env->multiline_eol = eol;
+  return prev;
+}
+
 
 ic_public void ic_free( void* p ) {
   ic_env_t* env = ic_get_env(); if (env==NULL) return;
