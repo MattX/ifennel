@@ -1,0 +1,26 @@
+{
+  "version": "2.0.0",
+  "dependencies": {
+    "rocks": {
+      "949eedb45bee8fc5048efb84da9727f16ae48ea6dd68e1bba3aced79fa84fedb": {
+        "name": "fennel",
+        "version": "1.6.1-1",
+        "constraint": ">=1.5.0",
+        "source": "luarocks_rockspec+https://luarocks.org/",
+        "source_url": {
+          "type": "git",
+          "url": "https://github.com/bakpakin/Fennel",
+          "ref": "1.6.1",
+          "submodules": true
+        },
+        "hashes": {
+          "rockspec": "sha256-09a9Qo52cjt/v5C5+NqlDeBAwRTAEshIPDOI4c6x2uQ=",
+          "source": "sha256-pXx28JF2Wbo/DFXP14fuNkpXylX+LK5a5k8CT+SAqqo="
+        }
+      }
+    },
+    "entrypoints": {
+      "fennel": "949eedb45bee8fc5048efb84da9727f16ae48ea6dd68e1bba3aced79fa84fedb"
+    }
+  }
+}

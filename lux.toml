@@ -1,0 +1,33 @@
+package = "ifennel"
+version = "0.1.0"
+lua = ">=5.1"
+
+[description]
+summary = "A friendly interactive Fennel REPL"
+detailed = "IPython-style REPL for Fennel: syntax highlighting, tab completion with help, multi-line input and history, using the isocline line editor."
+maintainer = "Matthieu Felix"
+license = "Apache-2.0"
+
+# [source]
+# When publishing, configure the source URL here
+
+[dependencies]
+fennel = ">=1.5.0"
+
+[run]
+args = ["bin/ifennel"]
+
+[build]
+type = "builtin"
+
+[build.modules]
+"ifennel" = "lua/ifennel/init.lua"
+"ifennel.lexer" = "lua/ifennel/lexer.lua"
+"ifennel.complete" = "lua/ifennel/complete.lua"
+
+[build.modules."ifennel.isocline"]
+sources = ["csrc/ifennel_isocline.c", "vendor/isocline/src/isocline.c"]
+incdirs = ["vendor/isocline/include"]
+
+[build.install.bin]
+ifennel = "bin/ifennel"
