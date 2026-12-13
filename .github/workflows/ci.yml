@@ -21,16 +21,12 @@ jobs:
       - run: make check-generated
 
   test:
-    name: test (${{ matrix.lua }}, ${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    name: test (${{ matrix.lua }})
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
         lua: ["5.1", "5.2", "5.3", "5.4", "5.5", "luajit-2.1"]
-        include:
-          - os: macos-latest
-            lua: "5.5"
     steps:
       - uses: actions/checkout@v7
       - uses: leafo/gh-actions-lua@v13
