@@ -188,4 +188,37 @@ local function start(_3fopts)
     return nil
   end
 end
-return {start = start}
+local function main(args)
+  local cli = require("ifennel.cli")
+  local case_27_, case_28_ = cli.parse((args or {}))
+  if ((case_27_ == nil) and (nil ~= case_28_)) then
+    local err = case_28_
+    io.stderr:write("ifennel: ", err, "\n", "Try 'ifennel --help' for more information.\n")
+    return os.exit(2)
+  elseif ((_G.type(case_27_) == "table") and (case_27_["help?"] == true)) then
+    return print(cli.usage)
+  elseif ((_G.type(case_27_) == "table") and (case_27_["version?"] == true)) then
+    return print(("ifennel " .. cli.version .. " (" .. fennel["runtime-version"]() .. ")"))
+  elseif (nil ~= case_27_) then
+    local parsed = case_27_
+    local case_29_, case_30_
+    local function _31_()
+      return cli.apply(parsed)
+    end
+    case_29_, case_30_ = xpcall(_31_, fennel.traceback)
+    if ((case_29_ == true) and (nil ~= case_30_)) then
+      local options = case_30_
+      return start(options)
+    elseif (true and (nil ~= case_30_)) then
+      local _ = case_29_
+      local err = case_30_
+      io.stderr:write(tostring(err), "\n")
+      return os.exit(1)
+    else
+      return nil
+    end
+  else
+    return nil
+  end
+end
+return {start = start, main = main}

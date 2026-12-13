@@ -24,6 +24,7 @@ type = "builtin"
 "ifennel" = "lua/ifennel/init.lua"
 "ifennel.lexer" = "lua/ifennel/lexer.lua"
 "ifennel.complete" = "lua/ifennel/complete.lua"
+"ifennel.cli" = "lua/ifennel/cli.lua"
 
 [build.modules."ifennel.isocline"]
 sources = ["csrc/ifennel_isocline.c", "vendor/isocline/src/isocline.c"]
