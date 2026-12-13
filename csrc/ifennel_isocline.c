@@ -30,6 +30,7 @@
 static lua_State *active_L = NULL;
 static int completer_ref = LUA_NOREF;
 static int highlighter_ref = LUA_NOREF;
+static int is_complete_ref = LUA_NOREF;
 static int last_error_ref = LUA_NOREF;
 
 /* Keep the most recent callback error so it can be inspected from Lua:
@@ -116,6 +117,25 @@ static void highlighter_cb(ic_highlight_env_t *henv, const char *input, void *ar
   lua_settop(L, top);
 }
 
+/* Lua completeness check: fn(input) -> truthy if Enter should submit.
+ * On error we submit, so a broken check can never trap the user. */
+static bool is_complete_cb(const char *input, void *arg) {
+  (void)arg;
+  lua_State *L = active_L;
+  if (L == NULL || is_complete_ref == LUA_NOREF) return true;
+  int top = lua_gettop(L);
+  lua_rawgeti(L, LUA_REGISTRYINDEX, is_complete_ref);
+  lua_pushstring(L, input);
+  if (lua_pcall(L, 1, 1, 0) != LUA_OK) {
+    stash_error(L);
+    lua_settop(L, top);
+    return true;
+  }
+  bool complete = lua_toboolean(L, -1);
+  lua_settop(L, top);
+  return complete;
+}
+
 /* readline([prompt]) -> string, or nil on Ctrl-D/EOF.
  * Ctrl-C returns "" (isocline clears the input). */
 static int l_readline(lua_State *L) {
@@ -142,6 +162,19 @@ static int l_set_completer(lua_State *L) {
 static int l_set_highlighter(lua_State *L) {
   set_callback(L, &highlighter_ref);
   ic_set_default_highlighter(highlighter_ref == LUA_NOREF ? NULL : highlighter_cb, NULL);
+  return 0;
+}
+
+static int l_set_is_complete(lua_State *L) {
+  set_callback(L, &is_complete_ref);
+  ic_set_default_is_complete(is_complete_ref == LUA_NOREF ? NULL : is_complete_cb, NULL);
+  return 0;
+}
+
+/* set_multiline_eol([char]): line-continuation character; nil/"" disables. */
+static int l_set_multiline_eol(lua_State *L) {
+  const char *eol = luaL_optstring(L, 1, "");
+  ic_set_multiline_eol(eol[0]);
   return 0;
 }
 
@@ -248,6 +281,8 @@ static const luaL_Reg funcs[] = {
     {"readline", l_readline},
     {"set_completer", l_set_completer},
     {"set_highlighter", l_set_highlighter},
+    {"set_is_complete", l_set_is_complete},
+    {"set_multiline_eol", l_set_multiline_eol},
     {"last_error", l_last_error},
     {"set_prompt_marker", l_set_prompt_marker},
     {"set_history", l_set_history},

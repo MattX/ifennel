@@ -922,12 +922,18 @@ static char* edit_line( ic_env_t* env, const char* prompt_text )
 
     // Operations that may return
     if (c == KEY_ENTER) {
-      if (!env->singleline_only && eb.pos > 0 && 
+      if (!env->singleline_only && eb.pos > 0 && env->multiline_eol != 0 &&
            sbuf_string(eb.input)[eb.pos-1] == env->multiline_eol && 
             edit_pos_is_at_row_end(env,&eb)) 
       {
         // replace line-continuation with newline
         edit_multiline_eol(env,&eb);        
+      }
+      else if (!env->singleline_only && env->is_complete != NULL &&
+               !env->is_complete(sbuf_string(eb.input), env->is_complete_arg))
+      {
+        // (ifennel patch) incomplete input: continue on a new line
+        edit_insert_char(env, &eb, '\n');
       }
       else {
         // otherwise done

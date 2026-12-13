@@ -20,10 +20,15 @@
   (each [kind style (pairs lexer.theme)]
     (ic.style_def (.. :fnl- kind) style.ic))
   (ic.style_def :ic-prompt "ansi-green")
-  (ic.set_prompt_marker ": " ": ")
+  ;; Continuation rows are padded to the prompt's width: "   ...: ".
+  (ic.set_prompt_marker ": " "...: ")
   (ic.set_history (history-file) 1000)
-  ;; Auto-closing would make every form look complete, so Enter would submit
-  ;; `(fn f [x]` as `(fn f [x])`. Incomplete forms get continuation prompts.
+  ;; Enter on an incomplete form inserts a newline, so the whole form stays
+  ;; editable until it is submitted. Auto-closing would make every form look
+  ;; complete, so Enter would submit `(fn f [x]` as `(fn f [x])`.
+  (ic.set_is_complete #(not (lexer.incomplete? $)))
+  ;; A trailing \ can be part of a string escape; never eat it on Enter.
+  (ic.set_multiline_eol nil)
   (ic.enable :brace_insertion false)
   (ic.enable :brace_matching true)
   (ic.enable :beep false)
@@ -31,8 +36,9 @@
   (ic.set_highlighter lexer.highlight))
 
 (fn forget-history-lines [ic lines]
-  "isocline records each line it reads; drop the pieces of a multi-line form
-so it can be stored as a whole. (Lines under two bytes are never recorded.)"
+  "isocline records each readline result; drop the pieces of a form read
+over several calls so it can be stored as a whole. (Entries under two bytes
+are never recorded.) A form edited in one buffer is already a single entry."
   (each [_ line (ipairs lines)]
     (when (< 1 (length line))
       (ic.history_remove_last))))
@@ -53,6 +59,9 @@ so it can be stored as a whole. (Lines under two bytes are never recorded.)"
       (when (and submitted? (= depth 0))
         (set n (+ n 1)))
       (set submitted? false)
+      ;; Normally one readline returns a whole form, since Enter only submits
+      ;; complete input. We loop with continuation prompts when that fails:
+      ;; stdin is not a terminal, or fennel's parser still wants more (depth).
       (local lines [])
       (var chunk nil)
       (var eof? false)

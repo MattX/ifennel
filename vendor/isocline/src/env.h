@@ -33,6 +33,8 @@ struct ic_env_s {
   const char*     cprompt_marker;   // prompt marker for continuation lines (defaults to `prompt_marker`)
   ic_highlight_fun_t* highlighter;  // highlight callback
   void*           highlighter_arg;  // user state for the highlighter.
+  ic_is_complete_fun_t* is_complete; // input completeness callback (ifennel patch)
+  void*           is_complete_arg;  // user state for is_complete.
   const char*     match_braces;     // matching braces, e.g "()[]{}"
   const char*     auto_braces;      // auto insertion braces, e.g "()[]{}\"\"''"
   char            multiline_eol;    // character used for multiline input ("\") (set to 0 to disable)

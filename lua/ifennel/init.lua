@@ -25,8 +25,13 @@ local function setup_editor(ic)
     ic.style_def(("fnl-" .. kind), style.ic)
   end
   ic.style_def("ic-prompt", "ansi-green")
-  ic.set_prompt_marker(": ", ": ")
+  ic.set_prompt_marker(": ", "...: ")
   ic.set_history(history_file(), 1000)
+  local function _4_(_241)
+    return not lexer["incomplete?"](_241)
+  end
+  ic.set_is_complete(_4_)
+  ic.set_multiline_eol(nil)
   ic.enable("brace_insertion", false)
   ic.enable("brace_matching", true)
   ic.enable("beep", false)
@@ -66,8 +71,8 @@ local function isocline_repl(ic, options)
   local function continuation()
     return (string.rep(" ", (#("In [" .. n .. "]") - 3)) .. "...")
   end
-  local function read_chunk(_6_)
-    local depth = _6_["stack-size"]
+  local function read_chunk(_7_)
+    local depth = _7_["stack-size"]
     if (submitted_3f and (depth == 0)) then
       n = (n + 1)
     else
@@ -77,18 +82,18 @@ local function isocline_repl(ic, options)
     local chunk = nil
     local eof_3f = false
     while not (chunk or eof_3f) do
-      local case_8_
-      local function _9_()
+      local case_9_
+      local function _10_()
         if ((0 < depth) or next(lines)) then
           return continuation()
         else
           return prompt()
         end
       end
-      case_8_ = ic.readline(_9_())
-      if (case_8_ == nil) then
+      case_9_ = ic.readline(_10_())
+      if (case_9_ == nil) then
         eof_3f = true
-      elseif (case_8_ == "") then
+      elseif (case_9_ == "") then
         if next(lines) then
           io.write(sgr("90", "(cancelled)"), "\n")
           forget_history_lines(ic, lines)
@@ -97,8 +102,8 @@ local function isocline_repl(ic, options)
           end
         else
         end
-      elseif (nil ~= case_8_) then
-        local line = case_8_
+      elseif (nil ~= case_9_) then
+        local line = case_9_
         table.insert(lines, line)
         local text = table.concat(lines, "\n")
         if ((0 < depth) or not lexer["incomplete?"](text)) then
@@ -132,13 +137,13 @@ local function isocline_repl(ic, options)
       else
         out0 = out
       end
-      local _16_
+      local _17_
       if out0:find("\n") then
-        _16_ = "\n"
+        _17_ = "\n"
       else
-        _16_ = " "
+        _17_ = " "
       end
-      return io.write(sgr("31", ("Out[" .. n .. "]:")), _16_, out0, "\n")
+      return io.write(sgr("31", ("Out[" .. n .. "]:")), _17_, out0, "\n")
     else
       return nil
     end
@@ -151,29 +156,29 @@ local function isocline_repl(ic, options)
     return io.stderr:write(sgr("91", (errtype .. " error:")), " ", tostring(err), "\n")
   end
   setup_editor(ic)
-  local function _20_(input)
+  local function _21_(input)
     return complete.complete(input, fennel_completer, env)
   end
-  ic.set_completer(_20_)
+  ic.set_completer(_21_)
   opts.readChunk = read_chunk
   opts.onValues = on_values
   opts.onError = on_error
-  local function _21_(_241)
+  local function _22_(_241)
     fennel_completer = _241
     return nil
   end
-  opts.registerCompleter = _21_
+  opts.registerCompleter = _22_
   print((fennel["runtime-version"]() .. sgr("90", "  (,help for commands, Ctrl-D to exit)")))
   return fennel.repl(opts)
 end
 local function start(_3fopts)
   local opts = (_3fopts or {})
-  local case_22_, case_23_ = pcall(require, "ifennel.isocline")
-  if ((case_22_ == true) and (nil ~= case_23_)) then
-    local ic = case_23_
+  local case_23_, case_24_ = pcall(require, "ifennel.isocline")
+  if ((case_23_ == true) and (nil ~= case_24_)) then
+    local ic = case_24_
     return isocline_repl(ic, opts)
-  elseif ((case_22_ == false) and (nil ~= case_23_)) then
-    local err = case_23_
+  elseif ((case_23_ == false) and (nil ~= case_24_)) then
+    local err = case_24_
     if os.getenv("IFENNEL_DEBUG") then
       io.stderr:write(err, "\n")
     else

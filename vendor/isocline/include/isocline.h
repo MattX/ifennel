@@ -280,6 +280,13 @@ typedef void (ic_highlight_fun_t)(ic_highlight_env_t* henv, const char* input, v
 /// There can only be one highlight function, setting it again disables the previous one.
 void ic_set_default_highlighter(ic_highlight_fun_t* highlighter, void* arg);
 
+/// (ifennel patch) Callback deciding whether the input is complete.
+/// When it returns false, Enter inserts a newline instead of submitting.
+typedef bool (ic_is_complete_fun_t)(const char* input, void* arg);
+
+/// (ifennel patch) Set the input completeness callback (NULL to disable).
+void ic_set_default_is_complete(ic_is_complete_fun_t* is_complete, void* arg);
+
 /// Set the style of characters starting at position `pos`.
 void ic_highlight(ic_highlight_env_t* henv, long pos, long count, const char* style );
 
@@ -333,6 +340,11 @@ const char* ic_get_continuation_prompt_marker(void);
 /// Disable or enable multi-line input (enabled by default).
 /// Returns the previous setting.
 bool ic_enable_multiline( bool enable );
+
+/// (ifennel patch) Set the line continuation character (default '\\'):
+/// Enter after it at the end of a row inserts a newline. 0 disables it.
+/// Returns the previous character.
+char ic_set_multiline_eol(char eol);
 
 /// Disable or enable sound (enabled by default).
 /// A beep is used when tab cannot find any completion for example.
