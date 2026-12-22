@@ -121,8 +121,10 @@ are never recorded.) A form edited in one buffer is already a single entry."
     (fennel.repl opts)))
 
 (fn start [?opts]
-  "Start the REPL. Falls back to fennel's plain REPL (which uses GNU readline
-when the `readline` rock is installed) if the isocline module is missing."
+  "Start the REPL with fennel.repl options. Falls back to fennel's plain REPL
+(which uses GNU readline when the `readline` rock is installed) if the
+isocline module is missing. Unlike `main`, this loads no init file and
+installs no module searcher unless the options say so."
   (let [opts (or ?opts {})]
     (case (pcall require :ifennel.isocline)
       (true ic) (isocline-repl ic opts)
@@ -131,4 +133,22 @@ when the `readline` rock is installed) if the isocline module is missing."
                       (io.stderr:write err "\n"))
                     (fennel.repl opts)))))
 
-{: start}
+(fn main [args]
+  "Entry point for bin/ifennel: handle command-line args like the fennel
+launcher does (flags, .fnl module searcher, fennelrc), then start the REPL."
+  (let [cli (require :ifennel.cli)]
+    (case (cli.parse (or args []))
+      (nil err) (do
+                  (io.stderr:write "ifennel: " err "\n"
+                                   "Try 'ifennel --help' for more information.\n")
+                  (os.exit 2))
+      {:help? true} (print cli.usage)
+      {:version? true} (print (.. "ifennel " cli.version " ("
+                                  (fennel.runtime-version) ")"))
+      parsed (case (xpcall #(cli.apply parsed) fennel.traceback)
+               (true options) (start options)
+               (_ err) (do
+                         (io.stderr:write (tostring err) "\n")
+                         (os.exit 1))))))
+
+{: start : main}

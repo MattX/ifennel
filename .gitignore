@@ -17,3 +17,6 @@
 
 # Note: lua/ is generated from fnl/ by `make` but committed on purpose,
 # so the rock installs without Fennel at build time. lux.lock is committed too.
+
+# C module built by `make test`
+/build/

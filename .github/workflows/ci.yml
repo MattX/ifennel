@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  generated:
+    name: lua/ is up to date with fnl/
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: leafo/gh-actions-lua@v13
+        with:
+          luaVersion: "5.4"
+      - uses: leafo/gh-actions-luarocks@v6
+      # The generated Lua depends on the Fennel version: keep this pin in step
+      # with the fennel used to compile lua/ (see lux.lock).
+      - run: luarocks install fennel 1.6.1-1
+      - run: make check-generated
+
+  test:
+    name: test (${{ matrix.lua }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lua: ["5.1", "5.2", "5.3", "5.4", "5.5", "luajit-2.1"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: leafo/gh-actions-lua@v13
+        with:
+          luaVersion: ${{ matrix.lua }}
+      - uses: leafo/gh-actions-luarocks@v6
+      - run: luarocks install fennel 1.6.1-1
+      - name: make test
+        run: |
+          make test \
+            LUA=lua \
+            LUA_CFLAGS="-I$(luarocks config variables.LUA_INCDIR)" \
+            DEPS_LUA_PATH="$(luarocks path --lr-path)" \
+            DEPS_LUA_CPATH="$(luarocks path --lr-cpath)"
+
+  lux:
+    name: lx build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: leafo/gh-actions-lua@v13
+        with:
+          luaVersion: "5.4"
+      - name: Install lux
+        env:
+          LUX_VERSION: "0.55.6"
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "v$LUX_VERSION" --repo lumen-oss/lux \
+            --pattern "lx_${LUX_VERSION}_amd64.deb" --dir "$RUNNER_TEMP"
+          sudo apt-get install -y "$RUNNER_TEMP/lx_${LUX_VERSION}_amd64.deb"
+      - run: lx build
+      # Runs from the installed tree, so a module missing from lux.toml fails.
+      - name: Smoke test the built rock
+        run: |
+          export LUA_PATH="$(lx path lua);;" LUA_CPATH="$(lx path c);;"
+          cd "$RUNNER_TEMP"
+          lua -e 'require("ifennel.isocline")'
+          lua "$GITHUB_WORKSPACE/bin/ifennel" --version
