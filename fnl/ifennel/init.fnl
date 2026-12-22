@@ -43,6 +43,49 @@ are never recorded.) A form edited in one buffer is already a single entry."
     (when (< 1 (length line))
       (ic.history_remove_last))))
 
+(fn fresh-line [ic]
+  "Move to a new line unless the cursor is at the start of one, in case the
+evaluated code printed something without a final newline. We can't tell where
+the cursor is, so do as zsh does: a full row of spaces wraps onto the next line
+only if something precedes it."
+  (io.stdout:flush)
+  (when (not= (os.getenv :TERM) :dumb)
+    (case (ic.columns)
+      width (do
+              (io.write (string.rep " " width) "\r\027[K")
+              (io.stdout:flush)))))
+
+(fn user-frames [repl-fn]
+  "How many stack frames, starting at the caller's caller, belong to code
+entered in the REPL, and how many of those are Lua functions. repl-fn is the
+function that called fennel.repl."
+  (var count 0)
+  (var lua-count 0)
+  (var (user user-lua) (values 0 0))
+  (var level 3)
+  (var info (debug.getinfo level :Sf))
+  (while (and info (not= info.func repl-fn))
+    ;; The outermost xpcall is fennel.repl's own. The frame before it is the
+    ;; function fennel.repl passes to it, which is not the user's either.
+    (when (= info.func xpcall)
+      (set (user user-lua) (values (- count 1) (- lua-count 1))))
+    (set count (+ count 1))
+    (when (= info.what :Lua)
+      (set lua-count (+ lua-count 1)))
+    (set level (+ level 1))
+    (set info (debug.getinfo level :Sf)))
+  (values user user-lua))
+
+(fn trim-traceback [text count]
+  "Split a traceback into its message and its first count frames."
+  (case (text:match "^(.*)\nstack traceback:\n(.*)$")
+    (msg trace) (let [frames []]
+                  (each [frame (trace:gmatch "[^\n]+")
+                         &until (= count (length frames))]
+                    (table.insert frames frame))
+                  (values msg frames))
+    _ (values text [])))
+
 (fn isocline-repl [ic options]
   (let [opts (collect [k v (pairs options)] k v)
         env (or opts.env _G)]
@@ -92,6 +135,7 @@ are never recorded.) A form edited in one buffer is already a single entry."
       chunk)
 
     (fn on-values [xs]
+      (fresh-line ic)
       ;; ,commands report through here too, with plain text rather than values.
       ;; Like IPython with None, a lone nil prints nothing.
       (if command? (print (table.concat xs "\t"))
@@ -103,11 +147,23 @@ are never recorded.) A form edited in one buffer is already a single entry."
                     out "\n"))))
 
     (fn on-error [errtype err lua-source]
+      (fresh-line ic)
       (when (and (= errtype "Lua Compile") lua-source)
         (io.stderr:write "Bad code generated - likely a compiler bug:\n"
                          lua-source "\n"))
-      (io.stderr:write (sgr "91" (.. errtype " error:")) " " (tostring err)
-                       "\n"))
+      (if (= errtype :Runtime)
+          (let [(count lua-count) (user-frames isocline-repl)
+                (msg frames) (trim-traceback (fennel.traceback (tostring err) 3)
+                                             count)]
+            (io.stderr:write (sgr "91" "Runtime error:") " " msg "\n")
+            ;; With only the entered form itself there is nothing to trace.
+            (when (< 1 lua-count)
+              (io.stderr:write (sgr "90"
+                                    (.. "stack traceback:\n"
+                                        (table.concat frames "\n")))
+                               "\n")))
+          (io.stderr:write (sgr "91" (.. errtype " error:")) " " (tostring err)
+                           "\n")))
 
     (setup-editor ic)
     (ic.set_completer (fn [input]
@@ -118,7 +174,13 @@ are never recorded.) A form edited in one buffer is already a single entry."
     (set opts.registerCompleter #(set fennel-completer $))
     (print (.. (fennel.runtime-version)
                (sgr "90" "  (,help for commands, Ctrl-D to exit)")))
-    (fennel.repl opts)))
+    ;; Let Ctrl-C reach code running in coroutines while the REPL is active.
+    (let [{: resume : wrap} coroutine]
+      (set (coroutine.resume coroutine.wrap) (ic.track_coroutines resume wrap))
+      ;; Not a tail call: user-frames looks for this function on the stack.
+      (let [result (fennel.repl opts)]
+        (set (coroutine.resume coroutine.wrap) (values resume wrap))
+        result))))
 
 (fn start [?opts]
   "Start the REPL with fennel.repl options. Falls back to fennel's plain REPL

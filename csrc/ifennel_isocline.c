@@ -11,6 +11,10 @@
 #include <signal.h>
 #include <stdbool.h>
 #include <string.h>
+#ifndef _WIN32
+#include <sys/ioctl.h>
+#include <unistd.h>
+#endif
 
 #include "lua.h"
 #include "lauxlib.h"
@@ -253,28 +257,152 @@ static int l_enable(lua_State *L) {
 }
 
 /* SIGINT handling, as in lua.c: the handler arms a hook that raises an
- * error at the next Lua instruction. A second Ctrl-C before the hook runs
- * (e.g. stuck in a C call) falls back to the default action and kills us. */
-static lua_State *sigint_L = NULL;
+ * error at the next Lua instruction. A second Ctrl-C before the next
+ * evaluation (e.g. stuck in a C call, or in code that catches the error)
+ * falls back to the default action and kills us.
+ *
+ * In PUC Lua each coroutine has its own hook, so sigint_L must be the one that
+ * is running: track_coroutines wraps coroutine.resume and coroutine.wrap to
+ * keep it up to date. (LuaJIT shares one hook between all coroutines.) */
+static lua_State *volatile sigint_L = NULL;
+static volatile sig_atomic_t sigint_pending = 0; /* hook armed, not yet run */
+static lua_State *interrupted_L = NULL; /* where the last interrupt was raised;
+                                           only compared, never dereferenced */
+#define INTERRUPTED "interrupted!"
 
 static void sigint_hook(lua_State *L, lua_Debug *ar) {
   (void)ar;
   lua_sethook(L, NULL, 0, 0);
-  lua_pushliteral(L, "interrupted!");
+  sigint_pending = 0;
+  interrupted_L = L;
+  lua_pushliteral(L, INTERRUPTED);
   lua_error(L);
+}
+
+static void arm_sigint_hook(lua_State *L) {
+  if (L != NULL)
+    lua_sethook(L, sigint_hook, LUA_MASKCALL | LUA_MASKRET | LUA_MASKCOUNT, 1);
 }
 
 static void sigint_handler(int sig) {
   signal(sig, SIG_DFL);
-  if (sigint_L != NULL)
-    lua_sethook(sigint_L, sigint_hook, LUA_MASKCALL | LUA_MASKRET | LUA_MASKCOUNT, 1);
+  sigint_pending = 1;
+  arm_sigint_hook(sigint_L);
 }
 
 /* catch_sigint() re-arms the handler; call it before each evaluation. */
 static int l_catch_sigint(lua_State *L) {
   sigint_L = L;
+  sigint_pending = 0;
   signal(SIGINT, sigint_handler);
   return 0;
+}
+
+/* Call the function below the nargs arguments on top of the stack, which will
+ * resume co. Returns a lua_pcall status. */
+static int call_tracked(lua_State *L, lua_State *co, int nargs) {
+  lua_State *prev = sigint_L;
+  sigint_L = co;
+  int status = lua_pcall(L, nargs, LUA_MULTRET, 0);
+  sigint_L = prev;
+  if (sigint_pending) { /* co stopped before its hook ran: interrupt us */
+    lua_sethook(co, NULL, 0, 0);
+    arm_sigint_hook(prev);
+  }
+  return status;
+}
+
+/* Whether the value on top of the stack is an interrupt that ended co. */
+static bool was_interrupted(lua_State *L, lua_State *co) {
+  return interrupted_L == co && lua_type(L, -1) == LUA_TSTRING &&
+         strcmp(lua_tostring(L, -1), INTERRUPTED) == 0;
+}
+
+/* coroutine.resume; upvalue: the original. An interrupt is raised again in the
+ * resumer, rather than returned like other errors: otherwise Ctrl-C would only
+ * end one coroutine of a scheduler, and not the evaluation. */
+static int tracked_resume(lua_State *L) {
+  lua_State *co = lua_tothread(L, 1);
+  int nargs = lua_gettop(L);
+  lua_pushvalue(L, lua_upvalueindex(1));
+  lua_insert(L, 1);
+  if (co == NULL) { /* let the original complain */
+    lua_call(L, nargs, LUA_MULTRET);
+    return lua_gettop(L);
+  }
+  lua_pushvalue(L, 2); /* keep co alive during the call */
+  lua_insert(L, 1);
+  if (call_tracked(L, co, nargs) != LUA_OK) return lua_error(L);
+  if (lua_gettop(L) == 3 && !lua_toboolean(L, 2) && was_interrupted(L, co)) {
+    interrupted_L = L;
+    return lua_error(L);
+  }
+  return lua_gettop(L) - 1;
+}
+
+/* The function returned by coroutine.wrap; upvalues: the original function and
+ * its coroutine. */
+static int tracked_wrap_call(lua_State *L) {
+  lua_State *co = lua_tothread(L, lua_upvalueindex(2));
+  int nargs = lua_gettop(L);
+  lua_pushvalue(L, lua_upvalueindex(1));
+  lua_insert(L, 1);
+  if (call_tracked(L, co, nargs) == LUA_OK) return lua_gettop(L);
+  if (was_interrupted(L, co)) {
+    interrupted_L = L;
+  }
+#if LUA_VERSION_NUM >= 504
+  /* The original prefixes the position of its caller, but that is now us. */
+  else if (lua_type(L, -1) == LUA_TSTRING) {
+    luaL_where(L, 1);
+    lua_insert(L, -2);
+    lua_concat(L, 2);
+  }
+#endif
+  return lua_error(L);
+}
+
+/* coroutine.wrap; upvalue: the original. */
+static int tracked_wrap(lua_State *L) {
+  int nargs = lua_gettop(L);
+  lua_pushvalue(L, lua_upvalueindex(1));
+  lua_insert(L, 1);
+  lua_call(L, nargs, 1);
+  /* The coroutine is the first upvalue in every Lua we support. If that ever
+   * changes, only Ctrl-C inside wrapped coroutines is affected. */
+  if (lua_getupvalue(L, -1, 1) == NULL) return 1;
+  if (!lua_isthread(L, -1)) {
+    lua_pop(L, 1);
+    return 1;
+  }
+  lua_pushcclosure(L, tracked_wrap_call, 2);
+  return 1;
+}
+
+/* track_coroutines(resume, wrap) -> versions of those functions through which
+ * Ctrl-C reaches the running coroutine. */
+static int l_track_coroutines(lua_State *L) {
+  luaL_checktype(L, 1, LUA_TFUNCTION);
+  luaL_checktype(L, 2, LUA_TFUNCTION);
+  lua_settop(L, 2);
+  lua_pushvalue(L, 1);
+  lua_pushcclosure(L, tracked_resume, 1);
+  lua_pushvalue(L, 2);
+  lua_pushcclosure(L, tracked_wrap, 1);
+  return 2;
+}
+
+/* columns() -> width of the terminal on stdout, or nil if there is none. */
+static int l_columns(lua_State *L) {
+#ifndef _WIN32
+  struct winsize ws;
+  if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0) {
+    lua_pushinteger(L, ws.ws_col);
+    return 1;
+  }
+#endif
+  lua_pushnil(L);
+  return 1;
 }
 
 static const luaL_Reg funcs[] = {
@@ -296,6 +424,8 @@ static const luaL_Reg funcs[] = {
     {"set_insertion_braces", l_set_insertion_braces},
     {"enable", l_enable},
     {"catch_sigint", l_catch_sigint},
+    {"track_coroutines", l_track_coroutines},
+    {"columns", l_columns},
     {NULL, NULL}};
 
 int luaopen_ifennel_isocline(lua_State *L) {
