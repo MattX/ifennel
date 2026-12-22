@@ -3,7 +3,9 @@
 (local {: is= : is} (require :check))
 
 (fn with-arglist [arglist]
-  (let [f (fn [])]
+  ;; Lua 5.2 and 5.3 reuse closures that capture the same values, and metadata
+  ;; is per function, so capture something to get a new function every time.
+  (let [f (fn [] arglist)]
     (fennel.metadata:set f :fnl/arglist arglist)
     f))
 
