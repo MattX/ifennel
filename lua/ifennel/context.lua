@@ -14,7 +14,8 @@ end
 local vector_binders = {let = "pairs", ["with-open"] = "pairs", ["for"] = "first", fcollect = "first", each = "iterator", collect = "iterator", icollect = "iterator", accumulate = "accumulator", faccumulate = "faccumulator"}
 local functions = names("fn", "lambda", "\206\187", "macro")
 local definitions = names("local", "var", "global")
-local matchers = names("case", "match")
+local matchers = {case = 3, match = 3, ["case-try"] = 3, ["match-try"] = 3, catch = 2}
+local chained_matchers = names("case-try", "match-try")
 local not_names = names("_", ":", "&", "&as", "...", ".", "=", "where", "or", "&until", "&into")
 local name_kinds = names("symbol", "global", "special")
 local function parse(input, tokens)
@@ -158,13 +159,26 @@ local function add_scope_names(out, node)
       else
       end
     elseif matchers[name] then
+      local first = matchers[name]
       local n = #children
       local last = children[n]
       local open_3f = (last and last.children and not last["closed?"])
-      if (open_3f and (4 <= n) and (0 == (n % 2))) then
-        add_names(out, children[(n - 1)])
-      elseif (not open_3f and (3 <= n) and (1 == (n % 2))) then
-        add_names(out, last)
+      local pattern
+      if open_3f then
+        pattern = (n - 1)
+      else
+        pattern = n
+      end
+      if ((first <= pattern) and (0 == ((pattern - first) % 2))) then
+        local _21_
+        if chained_matchers[name] then
+          _21_ = first
+        else
+          _21_ = pattern
+        end
+        for i = _21_, pattern, 2 do
+          add_names(out, children[i])
+        end
       else
       end
     else
@@ -221,25 +235,25 @@ local function analyze(input, word)
   local top = stack[#stack]
   local children = top.children
   local previous = children[#children]
-  local _29_
+  local _32_
   if call then
-    _29_ = head(call)
+    _32_ = head(call)
   else
-    _29_ = nil
+    _32_ = nil
   end
-  local _31_
+  local _34_
   if (top.open == "(") then
-    _31_ = head(top)
+    _34_ = head(top)
   else
-    _31_ = nil
+    _34_ = nil
   end
-  local _33_
+  local _36_
   if previous then
-    _33_ = previous.text
+    _36_ = previous.text
   else
-    _33_ = nil
+    _36_ = nil
   end
-  return {inside = inside, string = string, head = _29_, ["call-head"] = _31_, previous = _33_, locals = locals}
+  return {inside = inside, string = string, head = _32_, ["call-head"] = _34_, previous = _36_, locals = locals}
 end
 local function symbol_at(input, pos)
   local found = nil

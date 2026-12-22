@@ -90,6 +90,11 @@ docstring if it has them, else its type."
       (if (next parts) (escape (shorten (table.concat parts "  ") 60))
           (type value)))))
 
+(fn symbol-part? [k]
+  "Whether k can be typed as one segment of a path like a.b.c."
+  (and (= :string (type k)) (not= k "") (= k (current-word k))
+       (not (k:find "[.:]"))))
+
 (fn field-candidates [env word]
   "Candidates for a dotted or method path, as [completion value] pairs."
   (case (word:match "^(.+)([.:])([^.:]*)$")
@@ -100,7 +105,7 @@ docstring if it has them, else its type."
       (when (not= :table (type t)) (set t (index-table t)))
       (for [_ 1 10 &until (= nil t)]
         (each [k v (pairs t)]
-          (when (and (= :string (type k)) (not (. seen k))
+          (when (and (symbol-part? k) (not (. seen k))
                      (= stem (k:sub 1 (length stem)))
                      (or (= sep ".") (= :function (type v))))
             (tset seen k true)

@@ -135,6 +135,9 @@ local function describe(value)
     return nil
   end
 end
+local function symbol_part_3f(k)
+  return (("string" == type(k)) and (k ~= "") and (k == current_word(k)) and not k:find("[.:]"))
+end
 local function field_candidates(env, word)
   local case_20_, case_21_, case_22_ = word:match("^(.+)([.:])([^.:]*)$")
   if ((nil ~= case_20_) and (nil ~= case_21_) and (nil ~= case_22_)) then
@@ -151,7 +154,7 @@ local function field_candidates(env, word)
     for _ = 1, 10 do
       if (nil == t) then break end
       for k, v in pairs(t) do
-        if (("string" == type(k)) and not seen[k] and (stem == k:sub(1, #stem)) and ((sep == ".") or ("function" == type(v)))) then
+        if (symbol_part_3f(k) and not seen[k] and (stem == k:sub(1, #stem)) and ((sep == ".") or ("function" == type(v)))) then
           seen[k] = true
           table.insert(out, {(base .. sep .. k), v})
         else

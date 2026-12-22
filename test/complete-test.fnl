@@ -55,6 +55,10 @@
     (is= [[:lib.alpha :alpha "(a b)"] [:lib.also :also :number]] entries)
     (is= 6 del))
 
+ :only-keys-that-are-symbols
+ #(is= [:t.a-b?] (completions "(t." {:t {:a-b? 1 "a[b]" 2 "a b" 3 :a.b 4 "" 5
+                                         1 6}}))
+
  :nested-path
  #(is= [:a.b.c] (completions "(a.b.c" {:a {:b {:c 1 :d 2}}}))
 
@@ -133,7 +137,6 @@
  #(let [f (with-arglist ["[a]" :b])]
     (fennel.metadata:set f :fnl/docstring "Do it.\r\nAnd more.")
     (is= [[:lib.f :f "(\\[a] b)  Do it."]] (run "(lib.f" {:lib {: f}}))
-    (is= [["t.a[b]" "a\\[b]" :number]] (run "(t.a" {:t {"a[b]" 1}}))
     (fennel.metadata:set f :fnl/docstring (string.rep "é" 80))
     (let [[[_ _ help]] (run "(lib.f" {:lib {: f}})]
       (is (<= (length help) 61))

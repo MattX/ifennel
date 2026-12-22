@@ -62,6 +62,13 @@
     (is= [:y] (locals "(case v (where [y] (valid? "))
     (is= [] (locals "(match v (= existing) (+ ")))
 
+ :case-try-patterns
+ #(do
+    (is= [:x] (locals "(case-try v [x] (+ "))
+    ;; Names from earlier steps stay bound, except in the catch clauses.
+    (is= [:x :y] (locals "(match-try v [x] (f x) [y] (+ "))
+    (is= [:err] (locals "(case-try v [x] (f x) (catch [err] (print ")))
+
  :position
  #(do
     (is= :foo (. (analyze "(foo 1 (bar) ") :head))

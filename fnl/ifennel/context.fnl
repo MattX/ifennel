@@ -19,7 +19,11 @@
 
 (local functions (names :fn :lambda "λ" :macro))
 (local definitions (names :local :var :global))
-(local matchers (names :case :match))
+
+;; Forms with pattern and body pairs, by the position of the first pattern.
+(local matchers {:case 3 :match 3 :case-try 3 :match-try 3 :catch 2})
+;; Those where names stay bound in the clauses that follow.
+(local chained-matchers (names :case-try :match-try))
 
 ;; Symbols that bind nothing when they appear in a pattern.
 (local not-names (names "_" ":" "&" "&as" "..." "." "=" :where :or "&until"
@@ -117,13 +121,14 @@ still open at the end of the input, outermost first; the first is the root."
         ;; (case value pattern body ...): bind the pattern once closed, both
         ;; directly before the body and while typing inside the body form.
         (. matchers name)
-        (let [n (length children)
+        (let [first (. matchers name)
+              n (length children)
               last (. children n)
-              open? (and last last.children (not last.closed?))]
-          (if (and open? (<= 4 n) (= 0 (% n 2)))
-              (add-names out (. children (- n 1)))
-              (and (not open?) (<= 3 n) (= 1 (% n 2)))
-              (add-names out last)))))
+              open? (and last last.children (not last.closed?))
+              pattern (if open? (- n 1) n)]
+          (when (and (<= first pattern) (= 0 (% (- pattern first) 2)))
+            (for [i (if (. chained-matchers name) first pattern) pattern 2]
+              (add-names out (. children i)))))))
   ;; Definitions earlier in the same body.
   (each [_ child (ipairs node.children)]
     (when child.closed?
@@ -138,6 +143,8 @@ still open at the end of the input, outermost first; the first is the root."
   :inside   :string or :comment, if the end is in one
   :string   the text of that string so far
   :head     the symbol starting the innermost enclosing list
+  :call-head  the same, but only when word is directly in that list, and not
+              in a table or vector inside it
   :previous the text of the form before word, if it is a symbol or literal
   :locals   set of the names bound at this point by the input itself"
   (let [tokens (lexer.tokenize input)
