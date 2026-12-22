@@ -5,13 +5,20 @@
 (fn getenv [vars]
   #(. vars $))
 
+(fn options-for [...]
+  "The REPL options these arguments give, without touching global state."
+  (cli.apply (cli.parse [:--no-searcher :--no-fennelrc ...])))
+
 {:no-args
- #(is= {:options {:keywords {} :plugins []} :actions []} (cli.parse []))
+ #(is= {:actions []} (cli.parse []))
+
+ :repl-is-a-no-op
+ #(is= {:actions []} (cli.parse [:--repl]))
 
  :switches
  #(is= {:correlate true :useMetadata false :unfriendly true :keywords {}
         :plugins []}
-       (. (cli.parse [:--correlate :--no-metadata :--raw-errors]) :options))
+       (options-for :--correlate :--no-metadata :--raw-errors))
 
  :actions-keep-their-order
  #(is= [[:fennel-path :a/?.fnl] [:load :x.fnl] [:plugin :p.fnl]
@@ -22,25 +29,24 @@
 
  :keywords
  #(is= {:a true :b true}
-       (. (cli.parse [:--keywords "a,b"]) :options :keywords))
+       (. (options-for :--keywords "a,b") :keywords))
 
  :globals
- #(let [only (cli.parse [:--globals-only "x,y"])
-        extra (cli.parse [:--globals :zz])
-        none (cli.parse [:--globals "*"])]
-    (is= [:x :y] only.options.allowedGlobals)
-    (is= :zz (. extra.options.allowedGlobals 1))
-    (is (accumulate [found false _ g (ipairs extra.options.allowedGlobals)]
+ #(let [only (options-for :--globals-only "x,y")
+        extra (options-for :--globals :zz)
+        none (options-for :--globals "*")]
+    (is= [:x :y] only.allowedGlobals)
+    (is= :zz (. extra.allowedGlobals 1))
+    (is (accumulate [found false _ g (ipairs extra.allowedGlobals)]
           (or found (= g :print)))
         "--globals keeps the standard globals")
-    (is= false none.options.allowedGlobals))
+    (is= false none.allowedGlobals))
 
  :flags
- #(let [parsed (cli.parse [:-h :--version :--no-searcher :--no-fennelrc
-                           :--no-compiler-sandbox])]
+ #(let [parsed (cli.parse [:-h :--version :--no-searcher :--no-fennelrc])]
     (is (and parsed.help? parsed.version? parsed.no-searcher?
              parsed.no-fennelrc?))
-    (is (= _G (. parsed.options :compiler-env))))
+    (is (= _G (. (options-for :--no-compiler-sandbox) :compiler-env))))
 
  :errors
  #(do

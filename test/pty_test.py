@@ -233,6 +233,38 @@ class ReplTest(unittest.TestCase):
         repl.type("(+ (. (require :other) :x) preloaded)" + ENTER)
         repl.expect(r"Out\[1\]: 12\n")
 
+    def test_globals_allows_globals_from_earlier_load(self):
+        self.write("pre.fnl", "(set _G.preloaded 5)\n")
+        self.write("usesit.fnl", "{:x preloaded}\n")
+        repl = self.start("-l", "pre.fnl", "--globals", "foo")
+        repl.type("preloaded" + ENTER)
+        repl.expect(r"Out\[1\]: 5\n")
+        # The module searcher gets the same allowed globals.
+        repl.type("(. (require :usesit) :x)" + ENTER)
+        repl.expect(r"Out\[2\]: 5\n")
+
+    def test_load_ignores_later_flags(self):
+        self.write("hi.fnl", "(print :hi-from-load)\n")
+        repl = self.start("-l", "hi.fnl", "--globals-only", "x")
+        self.assertIn("hi-from-load", repl.screen())
+        repl.type("print" + ENTER)
+        repl.expect(r"unknown identifier: print")
+
+    def test_load_respects_earlier_flags(self):
+        self.write("hi.fnl", "(print :hi)\n")
+        result = subprocess.run(
+            IFENNEL + ["--globals-only", "x", "-l", self.home + "/hi.fnl"],
+            capture_output=True, text=True, timeout=10,
+            stdin=subprocess.DEVNULL,
+        )
+        self.assertEqual(1, result.returncode)
+        self.assertIn("unknown identifier: print", result.stderr)
+
+    def test_repl_flag(self):
+        repl = self.start("--repl")
+        repl.type("(+ 1 2)" + ENTER)
+        repl.expect(r"Out\[1\]: 3\n")
+
 
 class CommandLineTest(unittest.TestCase):
     def run_ifennel(self, *args):

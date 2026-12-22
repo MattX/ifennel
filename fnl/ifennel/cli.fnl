@@ -8,7 +8,8 @@
 
 (local usage "Usage: ifennel [OPTION]...
 
-Start an interactive Fennel REPL. Options are the same as the fennel command's:
+Start an interactive Fennel REPL. These options work as they do for the fennel
+command; its other options, such as those for compiling, are not supported:
 
   -l, --load FILE          : Load FILE before starting the REPL
   --add-package-path PATH  : Add PATH to package.path for finding Lua modules
@@ -30,12 +31,17 @@ Start an interactive Fennel REPL. Options are the same as the fennel command's:
   --raw-errors             : Disable friendly compile error reporting
   --no-searcher            : Skip installing package.searchers entry
   --no-fennelrc            : Skip loading the init file
+  --repl                   : Accepted for compatibility; has no effect
 
   -h, --help               : Display this text
   -v, --version            : Show version
 
 Like fennel, ifennel loads $XDG_CONFIG_HOME/fennel/fennelrc, or else
 ~/.fennelrc, before the first prompt.")
+
+;; Flags are parsed into a list of actions, which `apply` carries out in order.
+;; Order matters: as with `fennel`, a --load file is compiled with only the
+;; flags before it, and --globals allows the globals that exist at that point.
 
 ;; Flags that set one compiler option.
 (local switches {:--correlate [:correlate true]
@@ -45,14 +51,17 @@ Like fennel, ifennel loads $XDG_CONFIG_HOME/fennel/fennelrc, or else
                  :--use-bit-lib [:useBitLib true]
                  :--metadata [:useMetadata true]
                  :--no-metadata [:useMetadata false]
+                 :--no-compiler-sandbox [:compiler-env _G]
                  :--raw-errors [:unfriendly true]})
 
-;; Flags with an argument that change state or run code. They are carried out
-;; in order by `apply`, after parsing.
+;; Flags with an argument.
 (local actions {:--add-package-path :package-path
                 :--add-package-cpath :package-cpath
                 :--add-fennel-path :fennel-path
                 :--add-macro-path :macro-path
+                :--globals :globals
+                :--globals-only :globals-only
+                :--keywords :keywords
                 :-l :load
                 :--load :load
                 :--plugin :plugin})
@@ -71,37 +80,28 @@ Like fennel, ifennel loads $XDG_CONFIG_HOME/fennel/fennelrc, or else
 
 (fn parse [args]
   "Parse command-line arguments without acting on them. Returns
-{:options :actions :help? :version? :no-searcher? :no-fennelrc?}, or nil and
-an error message."
-  (let [result {:options {:keywords {} :plugins []} :actions []}
-        options result.options]
+{:actions :help? :version? :no-searcher? :no-fennelrc?}, or nil and an error
+message."
+  (let [result {:actions []}]
     (var i 1)
     (var err nil)
     (while (and (<= i (length args)) (not err))
       (let [flag (. args i)
-            value (. args (+ i 1))
-            takes-value? (or (. actions flag) (= flag :--keywords)
-                             (= flag :--globals) (= flag :--globals-only))]
-        (if (and takes-value? (= nil value))
-            (set err (.. flag " needs an argument"))
-            takes-value?
-            (do
-              (set i (+ i 1))
-              (case flag
-                :--keywords (each [_ k (ipairs (split value))]
-                              (tset options.keywords k true))
-                :--globals (set options.allowedGlobals
-                                (allowed-globals value _G))
-                :--globals-only (set options.allowedGlobals
-                                     (allowed-globals value))
-                _ (table.insert result.actions [(. actions flag) value])))
+            value (. args (+ i 1))]
+        (if (. actions flag)
+            (if (= nil value)
+                (set err (.. flag " needs an argument"))
+                (do
+                  (set i (+ i 1))
+                  (table.insert result.actions [(. actions flag) value])))
+            (. switches flag)
+            (table.insert result.actions [:option (. switches flag)])
             (or (= flag :-h) (= flag :--help)) (set result.help? true)
             (or (= flag :-v) (= flag :--version)) (set result.version? true)
-            (. switches flag) (let [[k v] (. switches flag)]
-                                (tset options k v))
-            (= flag :--no-compiler-sandbox) (tset options :compiler-env _G)
             (= flag :--no-searcher) (set result.no-searcher? true)
             (= flag :--no-fennelrc) (set result.no-fennelrc? true)
+            ;; Starting a REPL is all ifennel does.
+            (= flag :--repl) nil
             (= "-" (flag:sub 1 1)) (set err (.. "unknown option: " flag))
             (set err (.. "unexpected argument: " flag)))
         (set i (+ i 1))))
@@ -146,6 +146,12 @@ the REPL from starting."
 
 (fn apply-action [options [kind value]]
   (case kind
+    :option (let [[k v] value]
+              (tset options k v))
+    :keywords (each [_ k (ipairs (split value))]
+                (tset options.keywords k true))
+    :globals (set options.allowedGlobals (allowed-globals value _G))
+    :globals-only (set options.allowedGlobals (allowed-globals value))
     :package-path (set package.path (.. value ";" package.path))
     :package-cpath (set package.cpath (.. value ";" package.cpath))
     :fennel-path (set fennel.path (.. value ";" fennel.path))
@@ -153,20 +159,26 @@ the REPL from starting."
     :plugin (table.insert options.plugins 1 (load-plugin value))
     :load (fennel.dofile value (collect [k v (pairs options)] k v))))
 
-(fn apply [{: options : actions : no-searcher? : no-fennelrc?}]
-  "Carry out parsed arguments: install the .fnl module searcher, apply paths,
-plugins and loads in the order given, and arrange for the init file to be
-loaded once the REPL starts. Returns the options for the REPL. Errors (from a
---load file, say) are raised."
-  (when (not no-searcher?)
-    (let [searcher-opts (collect [k v (pairs options)] k v)]
-      (set searcher-opts.useMetadata (not= false options.useMetadata))
+(fn apply [{: actions : no-searcher? : no-fennelrc?}]
+  "Carry out parsed arguments: install the .fnl module searcher, carry out the
+actions in the order given, and arrange for the init file to be loaded once
+the REPL starts. Returns the options for the REPL. Errors (from a --load file,
+say) are raised."
+  (let [options {:keywords {} :plugins []}
+        searcher-opts {}]
+    (fn update-searcher []
+      (each [k v (pairs options)]
+        (tset searcher-opts k v))
+      (set searcher-opts.useMetadata (not= false options.useMetadata)))
+    (update-searcher)
+    (when (not no-searcher?)
       (table.insert (or package.searchers package.loaders)
-                    (fennel.make-searcher searcher-opts))))
-  (each [_ action (ipairs actions)]
-    (apply-action options action))
-  (when (not no-fennelrc?)
-    (set options.fennelrc #(load-initfile options)))
-  options)
+                    (fennel.make-searcher searcher-opts)))
+    (each [_ action (ipairs actions)]
+      (apply-action options action)
+      (update-searcher))
+    (when (not no-fennelrc?)
+      (set options.fennelrc #(load-initfile options)))
+    options))
 
 {: version : usage : parse : apply : find-initfile}
