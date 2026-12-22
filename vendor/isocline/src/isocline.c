@@ -336,6 +336,12 @@ ic_public void ic_set_default_is_complete(ic_is_complete_fun_t* is_complete, voi
   env->is_complete_arg = arg;
 }
 
+ic_public void ic_set_default_inspector(ic_inspect_fun_t* inspector, void* arg) {
+  ic_env_t* env = ic_get_env(); if (env==NULL) return;
+  env->inspector = inspector;
+  env->inspector_arg = arg;
+}
+
 ic_public char ic_set_multiline_eol(char eol) {
   ic_env_t* env = ic_get_env(); if (env==NULL) return 0;
   char prev = env->multiline_eol;

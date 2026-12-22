@@ -1,7 +1,7 @@
 ;; Runs each suite's tests (a table of name -> function) in name order and
 ;; exits non-zero if any fail.
 
-(local suites [:lexer-test :complete-test :cli-test])
+(local suites [:lexer-test :context-test :complete-test :cli-test])
 
 (var passed 0)
 (local failed [])

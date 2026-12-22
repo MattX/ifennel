@@ -287,6 +287,15 @@ typedef bool (ic_is_complete_fun_t)(const char* input, void* arg);
 /// (ifennel patch) Set the input completeness callback (NULL to disable).
 void ic_set_default_is_complete(ic_is_complete_fun_t* is_complete, void* arg);
 
+/// (ifennel patch) Callback returning text (with bbcode) about the input at the
+/// cursor, which is after the first `pos` bytes, or NULL if there is none.
+/// The text must stay valid until the next call.
+typedef const char* (ic_inspect_fun_t)(const char* input, long pos, void* arg);
+
+/// (ifennel patch) Set the callback for ctrl-o and alt-h, which show its text
+/// above the prompt (NULL to disable).
+void ic_set_default_inspector(ic_inspect_fun_t* inspector, void* arg);
+
 /// Set the style of characters starting at position `pos`.
 void ic_highlight(ic_highlight_env_t* henv, long pos, long count, const char* style );
 

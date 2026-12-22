@@ -82,7 +82,7 @@ local function tokenize(s)
         emit("string", i, close)
         i = (close + 1)
       elseif (case_7_ == nil) then
-        emit("string", i, n)
+        table.insert(tokens, {kind = "string", start = i, stop = n, ["open?"] = true})
         open_string_3f = true
         i = (n + 1)
       else

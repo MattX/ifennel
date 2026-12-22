@@ -35,6 +35,8 @@ struct ic_env_s {
   void*           highlighter_arg;  // user state for the highlighter.
   ic_is_complete_fun_t* is_complete; // input completeness callback (ifennel patch)
   void*           is_complete_arg;  // user state for is_complete.
+  ic_inspect_fun_t* inspector;      // callback for ctrl-o (ifennel patch)
+  void*           inspector_arg;    // user state for the inspector.
   const char*     match_braces;     // matching braces, e.g "()[]{}"
   const char*     auto_braces;      // auto insertion braces, e.g "()[]{}\"\"''"
   char            multiline_eol;    // character used for multiline input ("\") (set to 0 to disable)

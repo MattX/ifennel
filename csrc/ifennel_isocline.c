@@ -12,6 +12,7 @@
 #include <stdbool.h>
 #include <string.h>
 #ifndef _WIN32
+#include <dirent.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
 #endif
@@ -35,6 +36,8 @@ static lua_State *active_L = NULL;
 static int completer_ref = LUA_NOREF;
 static int highlighter_ref = LUA_NOREF;
 static int is_complete_ref = LUA_NOREF;
+static int inspector_ref = LUA_NOREF;
+static int inspector_text_ref = LUA_NOREF; /* keeps its last result alive */
 static int last_error_ref = LUA_NOREF;
 
 /* Keep the most recent callback error so it can be inspected from Lua:
@@ -140,6 +143,31 @@ static bool is_complete_cb(const char *input, void *arg) {
   return complete;
 }
 
+/* Lua inspector: fn(input, pos) -> bbcode text to show above the prompt, or
+ * nil. pos is the number of bytes before the cursor. */
+static const char *inspector_cb(const char *input, long pos, void *arg) {
+  (void)arg;
+  lua_State *L = active_L;
+  if (L == NULL || inspector_ref == LUA_NOREF) return NULL;
+  int top = lua_gettop(L);
+  lua_rawgeti(L, LUA_REGISTRYINDEX, inspector_ref);
+  lua_pushstring(L, input);
+  lua_pushinteger(L, (lua_Integer)pos);
+  if (lua_pcall(L, 2, 1, 0) != LUA_OK) {
+    stash_error(L);
+    lua_settop(L, top);
+    return NULL;
+  }
+  const char *text = NULL;
+  if (lua_type(L, -1) == LUA_TSTRING) {
+    text = lua_tostring(L, -1);
+    luaL_unref(L, LUA_REGISTRYINDEX, inspector_text_ref);
+    inspector_text_ref = luaL_ref(L, LUA_REGISTRYINDEX);
+  }
+  lua_settop(L, top);
+  return text;
+}
+
 /* readline([prompt]) -> string, or nil on Ctrl-D/EOF.
  * Ctrl-C returns "" (isocline clears the input). */
 static int l_readline(lua_State *L) {
@@ -172,6 +200,12 @@ static int l_set_highlighter(lua_State *L) {
 static int l_set_is_complete(lua_State *L) {
   set_callback(L, &is_complete_ref);
   ic_set_default_is_complete(is_complete_ref == LUA_NOREF ? NULL : is_complete_cb, NULL);
+  return 0;
+}
+
+static int l_set_inspector(lua_State *L) {
+  set_callback(L, &inspector_ref);
+  ic_set_default_inspector(inspector_ref == LUA_NOREF ? NULL : inspector_cb, NULL);
   return 0;
 }
 
@@ -406,11 +440,36 @@ static int l_columns(lua_State *L) {
   return 1;
 }
 
+/* list_dir(path) -> array of entry names, or nil if it can't be listed. */
+static int l_list_dir(lua_State *L) {
+  const char *path = luaL_checkstring(L, 1);
+#ifndef _WIN32
+  DIR *dir = opendir(path);
+  if (dir != NULL) {
+    struct dirent *entry;
+    int n = 0;
+    lua_newtable(L);
+    while ((entry = readdir(dir)) != NULL) {
+      lua_pushstring(L, entry->d_name);
+      lua_rawseti(L, -2, ++n);
+    }
+    closedir(dir);
+    return 1;
+  }
+#else
+  (void)path;
+#endif
+  lua_pushnil(L);
+  return 1;
+}
+
 static const luaL_Reg funcs[] = {
     {"readline", l_readline},
     {"set_completer", l_set_completer},
     {"set_highlighter", l_set_highlighter},
     {"set_is_complete", l_set_is_complete},
+    {"set_inspector", l_set_inspector},
+    {"list_dir", l_list_dir},
     {"set_multiline_eol", l_set_multiline_eol},
     {"last_error", l_last_error},
     {"set_prompt_marker", l_set_prompt_marker},

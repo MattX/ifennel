@@ -93,6 +93,7 @@ function that called fennel.repl."
     (var submitted? false)
     (var command? false)
     (var fennel-completer nil)
+    (var scope nil)
     (fn prompt [] (.. "In \\[" n "]"))
     (fn continuation []
       (.. (string.rep " " (- (length (.. "In [" n "]")) 3)) "..."))
@@ -167,13 +168,23 @@ function that called fennel.repl."
 
     (setup-editor ic)
     (ic.set_completer (fn [input]
-                        (complete.complete input fennel-completer env)))
+                        (complete.complete input fennel-completer env
+                                           {: scope :list-dir ic.list_dir})))
+    (ic.set_inspector (fn [input pos]
+                        (case (complete.doc-at input pos env scope)
+                          doc (.. "[ic-info]" (complete.escape doc) "[/]"))))
+    ;; fennel.repl works on a copy of our options; this is where we get to see
+    ;; its compiler scope, which holds the macros defined in the REPL.
+    (let [init opts.init]
+      (set opts.init (fn [repl-opts depth]
+                       (set scope repl-opts.scope)
+                       (when init (init repl-opts depth)))))
     (set opts.readChunk read-chunk)
     (set opts.onValues on-values)
     (set opts.onError on-error)
     (set opts.registerCompleter #(set fennel-completer $))
     (print (.. (fennel.runtime-version)
-               (sgr "90" "  (,help for commands, Ctrl-D to exit)")))
+               (sgr "90" "  (,help for commands, Ctrl-O for docs, Ctrl-D to exit)")))
     ;; Let Ctrl-C reach code running in coroutines while the REPL is active.
     (let [{: resume : wrap} coroutine]
       (set (coroutine.resume coroutine.wrap) (ic.track_coroutines resume wrap))
