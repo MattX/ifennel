@@ -52,7 +52,7 @@ only if something precedes it."
   (when (not= (os.getenv :TERM) :dumb)
     (case (ic.columns)
       width (do
-              (io.write (string.rep " " width) "\r\027[K")
+              (io.stdout:write (string.rep " " width) "\r\027[K")
               (io.stdout:flush)))))
 
 (fn user-frames [repl-fn]
@@ -157,7 +157,7 @@ function that called fennel.repl."
                                              count)]
             (io.stderr:write (sgr "91" "Runtime error:") " " msg "\n")
             ;; With only the entered form itself there is nothing to trace.
-            (when (< 1 lua-count)
+            (when (and (< 0 lua-count) (next frames))
               (io.stderr:write (sgr "90"
                                     (.. "stack traceback:\n"
                                         (table.concat frames "\n")))

@@ -252,10 +252,10 @@ class ReplTest(unittest.TestCase):
     def test_runtime_error_shows_user_frames(self):
         repl = self.start()
         repl.enter('(fn f [x] (error "boom") x)', 1)
-        repl.enter("(fn g [] (f 1) 1)", 2)
-        repl.type("(g)" + ENTER)
+        # Even a single function called from the entered form gets a traceback.
+        repl.type("(+ 1 (f 1))" + ENTER)
         repl.expect(r"Runtime error: .*boom\nstack traceback:\n")
-        trace = repl.expect(r"(?s)(.*?)In \[4\]: ").group(1)
+        trace = repl.expect(r"(?s)(.*?)In \[3\]: ").group(1)
         self.assertRegex(trace, r"in (function|upvalue|local) 'f'")
         # Nothing of fennel.repl or ifennel, which run everything via xpcall.
         self.assertNotRegex(trace, r"xpcall|fennel\.lua|ifennel")

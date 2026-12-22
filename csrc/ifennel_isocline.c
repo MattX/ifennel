@@ -294,6 +294,7 @@ static void sigint_handler(int sig) {
 static int l_catch_sigint(lua_State *L) {
   sigint_L = L;
   sigint_pending = 0;
+  interrupted_L = NULL;
   signal(SIGINT, sigint_handler);
   return 0;
 }

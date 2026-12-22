@@ -53,7 +53,7 @@ local function fresh_line(ic)
     local case_6_ = ic.columns()
     if (nil ~= case_6_) then
       local width = case_6_
-      io.write(string.rep(" ", width), "\r\27[K")
+      io.stdout:write(string.rep(" ", width), "\r\27[K")
       return io.stdout:flush()
     else
       return nil
@@ -211,7 +211,7 @@ local function isocline_repl(ic, options)
       local count, lua_count = user_frames(isocline_repl)
       local msg, frames = trim_traceback(fennel.traceback(tostring(err), 3), count)
       io.stderr:write(sgr("91", "Runtime error:"), " ", msg, "\n")
-      if (1 < lua_count) then
+      if ((0 < lua_count) and next(frames)) then
         return io.stderr:write(sgr("90", ("stack traceback:\n" .. table.concat(frames, "\n"))), "\n")
       else
         return nil
