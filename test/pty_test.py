@@ -86,6 +86,12 @@ class Repl:
     def type(self, keys):
         os.write(self.fd, keys.encode())
 
+    def enter(self, form, n):
+        """Enter form number n, and wait for the next prompt: isocline
+        discards keys typed while a form is being evaluated."""
+        self.type(form + ENTER)
+        self.expect(r"In \[%d\]: " % (n + 1))
+
     def expect(self, pattern, timeout=10):
         """Wait for pattern to appear after the last match, and return it."""
         regex = re.compile(pattern)
@@ -193,6 +199,87 @@ class ReplTest(unittest.TestCase):
         repl.expect(r"interrupted!")
         repl.type("(+ 1 1)" + ENTER)
         repl.expect(r"Out\[2\]: 2\n")
+
+    # Each coroutine has its own hook in PUC Lua, so these need the resume and
+    # wrap wrappers.
+    def check_interrupts(self, *forms):
+        repl = self.start()
+        for n, form in enumerate(forms[:-1], 1):
+            repl.enter(form, n)
+        repl.type(forms[-1] + ENTER)
+        time.sleep(0.3)
+        repl.type(CTRL_C)
+        repl.expect(r"Runtime error: .*interrupted!")
+        repl.type("(+ 1 1)" + ENTER)
+        repl.expect(r"Out\[%d\]: 2\n" % (len(forms) + 1))
+
+    @unittest.skipIf(LUAJIT, "LuaJIT does not run hooks in compiled loops")
+    def test_ctrl_c_interrupts_wrapped_coroutine(self):
+        self.check_interrupts("((coroutine.wrap #(while true)))")
+
+    @unittest.skipIf(LUAJIT, "LuaJIT does not run hooks in compiled loops")
+    def test_ctrl_c_interrupts_nested_coroutines(self):
+        self.check_interrupts(
+            "(fn spin [] (while true))",
+            "(fn outer [] (coroutine.resume (coroutine.create spin)))",
+            "(coroutine.resume (coroutine.create outer))",
+        )
+
+    def test_ctrl_c_interrupts_coroutine_scheduler(self):
+        self.check_interrupts(
+            "(fn task [] (while true (coroutine.yield)))",
+            "(while true (let [co (coroutine.create task)]"
+            " (for [_ 1 50] (coroutine.resume co))))",
+        )
+
+    def test_coroutines_behave_normally(self):
+        repl = self.start()
+        repl.enter("(local co (coroutine.create"
+                  " (fn [a] (let [b (coroutine.yield (+ a 1))] (error b)))))",
+                  1)
+        repl.type("(coroutine.resume co 1)" + ENTER)
+        repl.expect(r"Out\[2\]: true\s+2\n")
+        repl.type("(coroutine.resume co {:e 5})" + ENTER)
+        repl.expect(r"Out\[3\]: false\s+\{:e 5\}\n")
+        repl.type("(coroutine.resume co)" + ENTER)
+        repl.expect(r'Out\[4\]: false\s+"cannot resume dead coroutine"')
+        repl.type("(icollect [x (coroutine.wrap #(for [i 1 3]"
+                  " (coroutine.yield i)))] x)" + ENTER)
+        repl.expect(r"Out\[5\]: \[1 2 3\]")
+        repl.type("(coroutine.resume 1)" + ENTER)
+        repl.expect(r"Runtime error: .*bad argument #1")
+
+    def test_runtime_error_shows_user_frames(self):
+        repl = self.start()
+        repl.enter('(fn f [x] (error "boom") x)', 1)
+        # Even a single function called from the entered form gets a traceback.
+        repl.type("(+ 1 (f 1))" + ENTER)
+        repl.expect(r"Runtime error: .*boom\nstack traceback:\n")
+        trace = repl.expect(r"(?s)(.*?)In \[3\]: ").group(1)
+        self.assertRegex(trace, r"in (function|upvalue|local) 'f'")
+        # Nothing of fennel.repl or ifennel, which run everything via xpcall.
+        self.assertNotRegex(trace, r"xpcall|fennel\.lua|ifennel")
+
+    def test_error_in_entered_form_has_no_traceback(self):
+        repl = self.start()
+        repl.type('(error "boom")' + ENTER)
+        repl.expect(r"Runtime error: .*boom\n")
+        self.assertNotIn(
+            "traceback", repl.expect(r"(?s).*?In \[2\]: ").group(0))
+
+    def test_result_starts_on_fresh_line(self):
+        repl = self.start()
+        repl.type('(do (io.write "hi") 5)' + ENTER)
+        # The row of spaces wraps in a terminal; here it follows the text.
+        repl.expect(r"\nhi {100}Out\[1\]: 5\n")
+        repl.type('(do (io.write "hi") nil)' + ENTER)
+        repl.expect(r"\nhi {100}In \[3\]: ")
+
+    def test_completes_local_that_shadows_global(self):
+        repl = self.start()
+        repl.enter("(local string {:zebra 1})", 1)
+        repl.type("string.z" + TAB)
+        repl.expect(r"string\.zebra")
 
     def test_loads_fennelrc(self):
         self.write(".fennelrc", "(set _G.rcvalue 42)\n")

@@ -47,6 +47,58 @@ local function forget_history_lines(ic, lines)
   end
   return nil
 end
+local function fresh_line(ic)
+  io.stdout:flush()
+  if (os.getenv("TERM") ~= "dumb") then
+    local case_6_ = ic.columns()
+    if (nil ~= case_6_) then
+      local width = case_6_
+      io.stdout:write(string.rep(" ", width), "\r\27[K")
+      return io.stdout:flush()
+    else
+      return nil
+    end
+  else
+    return nil
+  end
+end
+local function user_frames(repl_fn)
+  local count = 0
+  local lua_count = 0
+  local user, user_lua = 0, 0
+  local level = 3
+  local info = debug.getinfo(level, "Sf")
+  while (info and (info.func ~= repl_fn)) do
+    if (info.func == xpcall) then
+      user, user_lua = (count - 1), (lua_count - 1)
+    else
+    end
+    count = (count + 1)
+    if (info.what == "Lua") then
+      lua_count = (lua_count + 1)
+    else
+    end
+    level = (level + 1)
+    info = debug.getinfo(level, "Sf")
+  end
+  return user, user_lua
+end
+local function trim_traceback(text, count)
+  local case_11_, case_12_ = text:match("^(.*)\nstack traceback:\n(.*)$")
+  if ((nil ~= case_11_) and (nil ~= case_12_)) then
+    local msg = case_11_
+    local trace = case_12_
+    local frames = {}
+    for frame in trace:gmatch("[^\n]+") do
+      if (count == #frames) then break end
+      table.insert(frames, frame)
+    end
+    return msg, frames
+  else
+    local _ = case_11_
+    return text, {}
+  end
+end
 local function isocline_repl(ic, options)
   local opts
   do
@@ -71,8 +123,8 @@ local function isocline_repl(ic, options)
   local function continuation()
     return (string.rep(" ", (#("In [" .. n .. "]") - 3)) .. "...")
   end
-  local function read_chunk(_7_)
-    local depth = _7_["stack-size"]
+  local function read_chunk(_15_)
+    local depth = _15_["stack-size"]
     if (submitted_3f and (depth == 0)) then
       n = (n + 1)
     else
@@ -82,18 +134,18 @@ local function isocline_repl(ic, options)
     local chunk = nil
     local eof_3f = false
     while not (chunk or eof_3f) do
-      local case_9_
-      local function _10_()
+      local case_17_
+      local function _18_()
         if ((0 < depth) or next(lines)) then
           return continuation()
         else
           return prompt()
         end
       end
-      case_9_ = ic.readline(_10_())
-      if (case_9_ == nil) then
+      case_17_ = ic.readline(_18_())
+      if (case_17_ == nil) then
         eof_3f = true
-      elseif (case_9_ == "") then
+      elseif (case_17_ == "") then
         if next(lines) then
           io.write(sgr("90", "(cancelled)"), "\n")
           forget_history_lines(ic, lines)
@@ -102,8 +154,8 @@ local function isocline_repl(ic, options)
           end
         else
         end
-      elseif (nil ~= case_9_) then
-        local line = case_9_
+      elseif (nil ~= case_17_) then
+        local line = case_17_
         table.insert(lines, line)
         local text = table.concat(lines, "\n")
         if ((0 < depth) or not lexer["incomplete?"](text)) then
@@ -127,6 +179,7 @@ local function isocline_repl(ic, options)
     return chunk
   end
   local function on_values(xs)
+    fresh_line(ic)
     if command_3f then
       return print(table.concat(xs, "\t"))
     elseif (next(xs) and not ((1 == #xs) and ("nil" == xs[1]))) then
@@ -137,48 +190,65 @@ local function isocline_repl(ic, options)
       else
         out0 = out
       end
-      local _17_
+      local _25_
       if out0:find("\n") then
-        _17_ = "\n"
+        _25_ = "\n"
       else
-        _17_ = " "
+        _25_ = " "
       end
-      return io.write(sgr("31", ("Out[" .. n .. "]:")), _17_, out0, "\n")
+      return io.write(sgr("31", ("Out[" .. n .. "]:")), _25_, out0, "\n")
     else
       return nil
     end
   end
   local function on_error(errtype, err, lua_source)
+    fresh_line(ic)
     if ((errtype == "Lua Compile") and lua_source) then
       io.stderr:write("Bad code generated - likely a compiler bug:\n", lua_source, "\n")
     else
     end
-    return io.stderr:write(sgr("91", (errtype .. " error:")), " ", tostring(err), "\n")
+    if (errtype == "Runtime") then
+      local count, lua_count = user_frames(isocline_repl)
+      local msg, frames = trim_traceback(fennel.traceback(tostring(err), 3), count)
+      io.stderr:write(sgr("91", "Runtime error:"), " ", msg, "\n")
+      if ((0 < lua_count) and next(frames)) then
+        return io.stderr:write(sgr("90", ("stack traceback:\n" .. table.concat(frames, "\n"))), "\n")
+      else
+        return nil
+      end
+    else
+      return io.stderr:write(sgr("91", (errtype .. " error:")), " ", tostring(err), "\n")
+    end
   end
   setup_editor(ic)
-  local function _21_(input)
+  local function _31_(input)
     return complete.complete(input, fennel_completer, env)
   end
-  ic.set_completer(_21_)
+  ic.set_completer(_31_)
   opts.readChunk = read_chunk
   opts.onValues = on_values
   opts.onError = on_error
-  local function _22_(_241)
+  local function _32_(_241)
     fennel_completer = _241
     return nil
   end
-  opts.registerCompleter = _22_
+  opts.registerCompleter = _32_
   print((fennel["runtime-version"]() .. sgr("90", "  (,help for commands, Ctrl-D to exit)")))
-  return fennel.repl(opts)
+  local resume = coroutine.resume
+  local wrap = coroutine.wrap
+  coroutine.resume, coroutine.wrap = ic.track_coroutines(resume, wrap)
+  local result = fennel.repl(opts)
+  coroutine.resume, coroutine.wrap = resume, wrap
+  return result
 end
 local function start(_3fopts)
   local opts = (_3fopts or {})
-  local case_23_, case_24_ = pcall(require, "ifennel.isocline")
-  if ((case_23_ == true) and (nil ~= case_24_)) then
-    local ic = case_24_
+  local case_33_, case_34_ = pcall(require, "ifennel.isocline")
+  if ((case_33_ == true) and (nil ~= case_34_)) then
+    local ic = case_34_
     return isocline_repl(ic, opts)
-  elseif ((case_23_ == false) and (nil ~= case_24_)) then
-    local err = case_24_
+  elseif ((case_33_ == false) and (nil ~= case_34_)) then
+    local err = case_34_
     if os.getenv("IFENNEL_DEBUG") then
       io.stderr:write(err, "\n")
     else
@@ -190,28 +260,28 @@ local function start(_3fopts)
 end
 local function main(args)
   local cli = require("ifennel.cli")
-  local case_27_, case_28_ = cli.parse((args or {}))
-  if ((case_27_ == nil) and (nil ~= case_28_)) then
-    local err = case_28_
+  local case_37_, case_38_ = cli.parse((args or {}))
+  if ((case_37_ == nil) and (nil ~= case_38_)) then
+    local err = case_38_
     io.stderr:write("ifennel: ", err, "\n", "Try 'ifennel --help' for more information.\n")
     return os.exit(2)
-  elseif ((_G.type(case_27_) == "table") and (case_27_["help?"] == true)) then
+  elseif ((_G.type(case_37_) == "table") and (case_37_["help?"] == true)) then
     return print(cli.usage)
-  elseif ((_G.type(case_27_) == "table") and (case_27_["version?"] == true)) then
+  elseif ((_G.type(case_37_) == "table") and (case_37_["version?"] == true)) then
     return print(("ifennel " .. cli.version .. " (" .. fennel["runtime-version"]() .. ")"))
-  elseif (nil ~= case_27_) then
-    local parsed = case_27_
-    local case_29_, case_30_
-    local function _31_()
+  elseif (nil ~= case_37_) then
+    local parsed = case_37_
+    local case_39_, case_40_
+    local function _41_()
       return cli.apply(parsed)
     end
-    case_29_, case_30_ = xpcall(_31_, fennel.traceback)
-    if ((case_29_ == true) and (nil ~= case_30_)) then
-      local options = case_30_
+    case_39_, case_40_ = xpcall(_41_, fennel.traceback)
+    if ((case_39_ == true) and (nil ~= case_40_)) then
+      local options = case_40_
       return start(options)
-    elseif (true and (nil ~= case_30_)) then
-      local _ = case_29_
-      local err = case_30_
+    elseif (true and (nil ~= case_40_)) then
+      local _ = case_39_
+      local err = case_40_
       io.stderr:write(tostring(err), "\n")
       return os.exit(1)
     else
