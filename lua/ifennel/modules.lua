@@ -1,9 +1,9 @@
 local fennel = require("fennel")
 local function search_paths(macros_3f)
   if macros_3f then
-    return {fennel["macro-path"]}
+    return {(fennel["macro-path"] or "")}
   else
-    return {fennel.path, package.path, package.cpath}
+    return {(fennel.path or ""), (package.path or ""), (package.cpath or "")}
   end
 end
 local function starts_with_3f(s, prefix)
@@ -87,42 +87,46 @@ local function add_from_template(out, template, parent, stem, list_dir)
   end
 end
 local function find(prefix, macros_3f, list_dir)
-  local found = {}
-  local parent, stem = prefix:match("^(.-)([^.]*)$")
-  if list_dir then
-    for _, path in ipairs(search_paths(macros_3f)) do
-      for template in path:gmatch("[^;]+") do
-        add_from_template(found, template, parent, stem, list_dir)
-      end
-    end
+  if (starts_with_3f(prefix, ".") or prefix:find("..", 1, true)) then
+    return {}
   else
-  end
-  if not macros_3f then
-    for _, t in ipairs({package.loaded, package.preload}) do
-      for name in pairs(t) do
-        if (("string" == type(name)) and starts_with_3f(name, prefix) and (name ~= "_G")) then
-          found[name] = true
+    local found = {}
+    local parent, stem = prefix:match("^(.-)([^.]*)$")
+    if list_dir then
+      for _, path in ipairs(search_paths(macros_3f)) do
+        for template in path:gmatch("[^;]+") do
+          add_from_template(found, template, parent, stem, list_dir)
+        end
+      end
+    else
+    end
+    if not macros_3f then
+      for _, t in ipairs({package.loaded, package.preload}) do
+        for name in pairs(t) do
+          if (("string" == type(name)) and starts_with_3f(name, prefix) and (name ~= "_G")) then
+            found[name] = true
+          else
+          end
+        end
+      end
+    else
+    end
+    local out
+    do
+      local tbl_26_ = {}
+      local i_27_ = 0
+      for name in pairs(found) do
+        local val_28_ = name
+        if (nil ~= val_28_) then
+          i_27_ = (i_27_ + 1)
+          tbl_26_[i_27_] = val_28_
         else
         end
       end
+      out = tbl_26_
     end
-  else
+    table.sort(out)
+    return out
   end
-  local out
-  do
-    local tbl_26_ = {}
-    local i_27_ = 0
-    for name in pairs(found) do
-      local val_28_ = name
-      if (nil ~= val_28_) then
-        i_27_ = (i_27_ + 1)
-        tbl_26_[i_27_] = val_28_
-      else
-      end
-    end
-    out = tbl_26_
-  end
-  table.sort(out)
-  return out
 end
 return {find = find}

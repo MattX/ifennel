@@ -64,12 +64,24 @@ end
 local function lookup_syntax(scope, name)
   local or_8_ = scope.specials[name]
   if not or_8_ then
-    local t = scope.macros
-    for part in name:gmatch("[^.]+") do
-      if ("table" ~= type(t)) then break end
-      t = t[part]
+    local found
+    do
+      local t = scope.macros
+      for part in name:gmatch("[^.]+") do
+        if (nil == t) then break end
+        if ("table" == type(t)) then
+          t = t[part]
+        else
+          t = nil
+        end
+      end
+      found = t
     end
-    or_8_ = t
+    if (found ~= scope.macros) then
+      or_8_ = found
+    else
+      or_8_ = nil
+    end
   end
   return or_8_
 end
@@ -89,7 +101,7 @@ local function describe(value)
     local docstring = fennel.metadata:get(value, "fnl/docstring")
     local parts = {}
     if arglist then
-      local _10_
+      local _13_
       do
         local tbl_26_ = {}
         local i_27_ = 0
@@ -101,15 +113,15 @@ local function describe(value)
           else
           end
         end
-        _10_ = tbl_26_
+        _13_ = tbl_26_
       end
-      table.insert(parts, ("(" .. table.concat(_10_, " ") .. ")"))
+      table.insert(parts, ("(" .. table.concat(_13_, " ") .. ")"))
     else
     end
     do
-      local case_13_ = (docstring and docstring:match("[^\n]+"))
-      if (nil ~= case_13_) then
-        local line = case_13_
+      local case_16_ = (docstring and docstring:match("[^\r\n]+"))
+      if (nil ~= case_16_) then
+        local line = case_16_
         table.insert(parts, line)
       else
       end
@@ -124,11 +136,11 @@ local function describe(value)
   end
 end
 local function field_candidates(env, word)
-  local case_17_, case_18_, case_19_ = word:match("^(.+)([.:])([^.:]*)$")
-  if ((nil ~= case_17_) and (nil ~= case_18_) and (nil ~= case_19_)) then
-    local base = case_17_
-    local sep = case_18_
-    local stem = case_19_
+  local case_20_, case_21_, case_22_ = word:match("^(.+)([.:])([^.:]*)$")
+  if ((nil ~= case_20_) and (nil ~= case_21_) and (nil ~= case_22_)) then
+    local base = case_20_
+    local sep = case_21_
+    local stem = case_22_
     local out = {}
     local seen = {}
     local t = resolve(env, base)
@@ -149,20 +161,24 @@ local function field_candidates(env, word)
     end
     return out
   else
-    local _ = case_17_
+    local _ = case_20_
     return {}
   end
 end
-local function module_candidates(_23_, word, list_dir)
-  local inside = _23_.inside
-  local string = _23_.string
-  local head = _23_.head
-  local previous = _23_.previous
+local function module_candidates(_26_, word, list_dir)
+  local inside = _26_.inside
+  local string = _26_.string
+  local call_head = _26_["call-head"]
+  local previous = _26_.previous
   local loader
-  if (previous == "require") then
-    loader = previous
+  if call_head then
+    if (previous == "require") then
+      loader = previous
+    else
+      loader = call_head
+    end
   else
-    loader = head
+    loader = nil
   end
   local macros_3f = module_loaders[(loader or "")]
   local sigil, stem
@@ -174,21 +190,21 @@ local function module_candidates(_23_, word, list_dir)
     sigil, stem = nil
   end
   if ((nil ~= macros_3f) and stem and not stem:find("[%s\"]")) then
-    local _26_
+    local _30_
     do
       local tbl_26_ = {}
       local i_27_ = 0
       for _, name in ipairs(modules.find(stem, macros_3f, list_dir)) do
-        local val_28_ = {(sigil .. name), display = name}
+        local val_28_ = {(sigil .. name), display = escape(name)}
         if (nil ~= val_28_) then
           i_27_ = (i_27_ + 1)
           tbl_26_[i_27_] = val_28_
         else
         end
       end
-      _26_ = tbl_26_
+      _30_ = tbl_26_
     end
-    return _26_, (sigil .. stem)
+    return _30_, (sigil .. stem)
   else
     return nil
   end
@@ -213,14 +229,14 @@ local function symbol_candidates(word, fennel_completer, env, scope, locals)
     end
     out = tbl_26_
   end
-  local function _31_()
+  local function _35_()
     if fennel_completer then
       return fennel_completer(word)
     else
       return {}
     end
   end
-  for _, name in ipairs(_31_()) do
+  for _, name in ipairs(_35_()) do
     if not locals[name] then
       table.insert(out, {name, (lookup_syntax(scope, name) or resolve(env, name))})
     else
@@ -229,18 +245,18 @@ local function symbol_candidates(word, fennel_completer, env, scope, locals)
   return out
 end
 local function complete(input, fennel_completer, env, _3fopts)
-  local _let_33_ = (_3fopts or {})
-  local scope = _let_33_.scope
-  local list_dir = _let_33_["list-dir"]
+  local _let_37_ = (_3fopts or {})
+  local scope = _let_37_.scope
+  local list_dir = _let_37_["list-dir"]
   local word = current_word(input)
   local ctx = context.analyze(input, word)
-  local case_34_, case_35_ = module_candidates(ctx, word, list_dir)
-  if ((nil ~= case_34_) and (nil ~= case_35_)) then
-    local entries = case_34_
-    local replaced = case_35_
+  local case_38_, case_39_ = module_candidates(ctx, word, list_dir)
+  if ((nil ~= case_38_) and (nil ~= case_39_)) then
+    local entries = case_38_
+    local replaced = case_39_
     return entries, #replaced
   else
-    local _ = case_34_
+    local _ = case_38_
     local base = word:match("^([^.:]+)[.:]")
     local candidates
     if (ctx.inside or (word == "") or (":" == word:sub(1, 1))) then
@@ -252,48 +268,47 @@ local function complete(input, fennel_completer, env, _3fopts)
     else
       candidates = symbol_candidates(word, fennel_completer, env, (scope or fennel.scope()), ctx.locals)
     end
-    local function _37_(_241, _242)
+    local function _41_(_241, _242)
       return (_241[1] < _242[1])
     end
-    table.sort(candidates, _37_)
-    local _38_
+    table.sort(candidates, _41_)
+    local _42_
     do
       local tbl_26_ = {}
       local i_27_ = 0
-      for _0, _39_ in ipairs(candidates) do
-        local c = _39_[1]
-        local value = _39_[2]
-        local help = _39_[3]
+      for _0, _43_ in ipairs(candidates) do
+        local c = _43_[1]
+        local value = _43_[2]
+        local help = _43_[3]
         local val_28_
-        local _41_
-        do
-          local case_40_ = c:match("[.:]([^.:]+)$")
-          if (nil ~= case_40_) then
-            local last = case_40_
-            _41_ = last
+        local function _45_()
+          local case_44_ = c:match("[.:]([^.:]+)$")
+          if (nil ~= case_44_) then
+            local last = case_44_
+            return last
           else
-            local _1 = case_40_
-            _41_ = c
+            local _1 = case_44_
+            return c
           end
         end
-        val_28_ = {c, display = _41_, help = (help or describe(value))}
+        val_28_ = {c, display = escape(_45_()), help = (help or describe(value))}
         if (nil ~= val_28_) then
           i_27_ = (i_27_ + 1)
           tbl_26_[i_27_] = val_28_
         else
         end
       end
-      _38_ = tbl_26_
+      _42_ = tbl_26_
     end
-    return _38_, #word
+    return _42_, #word
   end
 end
 local function doc_for(name, env, scope)
-  local case_47_ = (lookup_syntax(scope, name) or resolve(env, name))
-  if (case_47_ == nil) then
+  local case_49_ = (lookup_syntax(scope, name) or resolve(env, name))
+  if (case_49_ == nil) then
     return nil
-  elseif (nil ~= case_47_) then
-    local value = case_47_
+  elseif (nil ~= case_49_) then
+    local value = case_49_
     if (fennel.metadata:get(value, "fnl/arglist") or fennel.metadata:get(value, "fnl/docstring")) then
       return fennel.doc(value, name)
     else
@@ -306,10 +321,10 @@ end
 local function doc_at(input, pos, env, _3fscope)
   local scope = (_3fscope or fennel.scope())
   local before = input:sub(1, pos)
-  local _let_50_ = context.analyze(before, current_word(before))
-  local head = _let_50_.head
-  local locals = _let_50_.locals
-  local inside = _let_50_.inside
+  local _let_52_ = context.analyze(before, current_word(before))
+  local head = _let_52_.head
+  local locals = _let_52_.locals
+  local inside = _let_52_.inside
   local name
   if not inside then
     name = context["symbol-at"](input, pos)

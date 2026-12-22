@@ -11,7 +11,7 @@ local function names(...)
   end
   return tbl_21_
 end
-local vector_binders = {let = "pairs", ["with-open"] = "pairs", ["for"] = "first", fcollect = "first", each = "iterator", collect = "iterator", icollect = "iterator", accumulate = "accumulator", faccumulate = "accumulator"}
+local vector_binders = {let = "pairs", ["with-open"] = "pairs", ["for"] = "first", fcollect = "first", each = "iterator", collect = "iterator", icollect = "iterator", accumulate = "accumulator", faccumulate = "faccumulator"}
 local functions = names("fn", "lambda", "\206\187", "macro")
 local definitions = names("local", "var", "global")
 local matchers = names("case", "match")
@@ -54,6 +54,10 @@ local function head(node)
 end
 local function add_names(out, node)
   if not node then
+    return nil
+  elseif ("where" == head(node)) then
+    return add_names(out, node.children[2])
+  elseif ("=" == head(node)) then
     return nil
   elseif node.children then
     for _, child in ipairs(node.children) do
@@ -112,6 +116,9 @@ local function add_vector_names(out, layout, _9_)
       elseif (layout == "accumulator") then
         add_names(out, children[1])
         return add_iterator_names(out, children, 3)
+      elseif (layout == "faccumulator") then
+        add_names(out, children[1])
+        return add_names(out, children[3])
       else
         return nil
       end
@@ -145,13 +152,26 @@ local function add_scope_names(out, node)
         add_names(out, args)
       else
       end
-    elseif (matchers[name] and (2 < #children) and (1 == (#children % 2))) then
-      add_names(out, children[#children])
+    elseif (name == "where") then
+      if (second and (second.text or second["closed?"])) then
+        add_names(out, second)
+      else
+      end
+    elseif matchers[name] then
+      local n = #children
+      local last = children[n]
+      local open_3f = (last and last.children and not last["closed?"])
+      if (open_3f and (4 <= n) and (0 == (n % 2))) then
+        add_names(out, children[(n - 1)])
+      elseif (not open_3f and (3 <= n) and (1 == (n % 2))) then
+        add_names(out, last)
+      else
+      end
     else
     end
   end
   for _, child in ipairs(node.children) do
-    if child.children then
+    if child["closed?"] then
       local name = head(child)
       local target = child.children[2]
       if (definitions[name] or (functions[name] and target and target.text)) then
@@ -198,22 +218,28 @@ local function analyze(input, word)
     else
     end
   end
-  local _let_27_ = stack[#stack]
-  local children = _let_27_.children
+  local top = stack[#stack]
+  local children = top.children
   local previous = children[#children]
-  local _28_
+  local _29_
   if call then
-    _28_ = head(call)
+    _29_ = head(call)
   else
-    _28_ = nil
+    _29_ = nil
   end
-  local _30_
+  local _31_
+  if (top.open == "(") then
+    _31_ = head(top)
+  else
+    _31_ = nil
+  end
+  local _33_
   if previous then
-    _30_ = previous.text
+    _33_ = previous.text
   else
-    _30_ = nil
+    _33_ = nil
   end
-  return {inside = inside, string = string, head = _28_, previous = _30_, locals = locals}
+  return {inside = inside, string = string, head = _29_, ["call-head"] = _31_, previous = _33_, locals = locals}
 end
 local function symbol_at(input, pos)
   local found = nil

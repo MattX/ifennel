@@ -4,8 +4,8 @@
 (local fennel (require :fennel))
 
 (fn search-paths [macros?]
-  (if macros? [(. fennel :macro-path)]
-      [fennel.path package.path package.cpath]))
+  (if macros? [(or (. fennel :macro-path) "")]
+      [(or fennel.path "") (or package.path "") (or package.cpath "")]))
 
 (fn starts-with? [s prefix]
   (= prefix (s:sub 1 (length prefix))))
@@ -55,20 +55,22 @@ precedes the last dot of the name being typed, with that dot; stem follows it."
 (fn find [prefix macros? list-dir]
   "Sorted names of modules starting with prefix. A name ending in a dot is a
 directory holding more. list-dir returns the entries of a directory, or nil."
-  (let [found {}
-        (parent stem) (prefix:match "^(.-)([^.]*)$")]
-    (when list-dir
-      (each [_ path (ipairs (search-paths macros?))]
-        (each [template (path:gmatch "[^;]+")]
-          (add-from-template found template parent stem list-dir))))
-    (when (not macros?)
-      (each [_ t (ipairs [package.loaded package.preload])]
-        (each [name (pairs t)]
-          (when (and (= :string (type name)) (starts-with? name prefix)
-                     (not= name :_G))
-            (tset found name true)))))
-    (let [out (icollect [name (pairs found)] name)]
-      (table.sort out)
-      out)))
+  (if (or (starts-with? prefix ".") (prefix:find ".." 1 true))
+      []
+      (let [found {}
+            (parent stem) (prefix:match "^(.-)([^.]*)$")]
+        (when list-dir
+          (each [_ path (ipairs (search-paths macros?))]
+            (each [template (path:gmatch "[^;]+")]
+              (add-from-template found template parent stem list-dir))))
+        (when (not macros?)
+          (each [_ t (ipairs [package.loaded package.preload])]
+            (each [name (pairs t)]
+              (when (and (= :string (type name)) (starts-with? name prefix)
+                         (not= name :_G))
+                (tset found name true)))))
+        (let [out (icollect [name (pairs found)] name)]
+          (table.sort out)
+          out))))
 
 {: find}

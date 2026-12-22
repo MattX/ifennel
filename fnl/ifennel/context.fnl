@@ -15,7 +15,7 @@
                        :collect :iterator
                        :icollect :iterator
                        :accumulate :accumulator
-                       :faccumulate :accumulator})
+                       :faccumulate :faccumulator})
 
 (local functions (names :fn :lambda "λ" :macro))
 (local definitions (names :local :var :global))
@@ -58,6 +58,8 @@ still open at the end of the input, outermost first; the first is the root."
 (fn add-names [out node]
   "Add the names that a binding pattern binds to the set out."
   (if (not node) nil
+      (= :where (head node)) (add-names out (. node.children 2))
+      (= "=" (head node)) nil
       node.children (each [_ child (ipairs node.children)]
                       (add-names out child))
       (and (. name-kinds node.kind) (not (. not-names node.text))
@@ -89,7 +91,10 @@ still open at the end of the input, outermost first; the first is the root."
         :iterator (add-iterator-names out children 1)
         :accumulator (do
                        (add-names out (. children 1))
-                       (add-iterator-names out children 3)))))
+                       (add-iterator-names out children 3))
+        :faccumulator (do
+                        (add-names out (. children 1))
+                        (add-names out (. children 3))))))
 
 (fn add-scope-names [out node]
   "Add the names that an open node binds for code at its end."
@@ -106,13 +111,22 @@ still open at the end of the input, outermost first; the first is the root."
           (let [args (if (and second second.text) (. children 3) second)]
             (when (and args (= args.open "["))
               (add-names out args))))
-        ;; (case value pattern body ...): in a body, the pattern is last.
-        (and (. matchers name) (< 2 (length children))
-             (= 1 (% (length children) 2)))
-        (add-names out (. children (length children)))))
+        (= name :where)
+        (when (and second (or second.text second.closed?))
+          (add-names out second))
+        ;; (case value pattern body ...): bind the pattern once closed, both
+        ;; directly before the body and while typing inside the body form.
+        (. matchers name)
+        (let [n (length children)
+              last (. children n)
+              open? (and last last.children (not last.closed?))]
+          (if (and open? (<= 4 n) (= 0 (% n 2)))
+              (add-names out (. children (- n 1)))
+              (and (not open?) (<= 3 n) (= 1 (% n 2)))
+              (add-names out last)))))
   ;; Definitions earlier in the same body.
   (each [_ child (ipairs node.children)]
-    (when child.children
+    (when child.closed?
       (let [name (head child)
             target (. child.children 2)]
         (when (or (. definitions name)
@@ -143,11 +157,13 @@ still open at the end of the input, outermost first; the first is the root."
         (add-scope-names locals node)
         (when (= node.open "(")
           (set call node)))
-      (let [{: children} (. stack (length stack))
+      (let [top (. stack (length stack))
+            {: children} top
             previous (. children (length children))]
         {: inside
          : string
          :head (when call (head call))
+         :call-head (when (= top.open "(") (head top))
          :previous (when previous previous.text)
          : locals}))))
 

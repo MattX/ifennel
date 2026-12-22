@@ -105,6 +105,10 @@
        (is= [] (module-completions "(require :doc"))
        (is= [] (module-completions "(import-macros m :nat"))
        (is= [":app"] (module-completions "(import-macros {: x} :ap"))
+       (is= [] (module-completions "(import-macros {:a"))
+       (is= [] (module-completions "(require [:ap"))
+       (is= [] (module-completions "(require :."))
+       (is= [] (module-completions "(require :.."))
        (is= [] (module-completions "(print :ap"))))
 
  :loaded-modules
@@ -121,12 +125,15 @@
          (run "(let [my-long-name 3] (+ my-" {:my-max 1} #[:my-max]))
     ;; They hide the global of the same name, whose fields are irrelevant.
     (is= [[:lib :lib :local]] (run "(fn [lib] (li" {:lib {:a 1}} #[:lib]))
-    (is= [] (completions "(fn [lib] lib." {:lib {:a 1}})))
+    (is= [] (completions "(fn [lib] lib." {:lib {:a 1}}))
+    ;; Not before the local's own value is finished.
+    (is= [:lib.a] (completions "(local lib (lib." {:lib {:a 1}})))
 
  :help-has-docstring
  #(let [f (with-arglist ["[a]" :b])]
-    (fennel.metadata:set f :fnl/docstring "Do it.\nAnd more.")
+    (fennel.metadata:set f :fnl/docstring "Do it.\r\nAnd more.")
     (is= [[:lib.f :f "(\\[a] b)  Do it."]] (run "(lib.f" {:lib {: f}}))
+    (is= [["t.a[b]" "a\\[b]" :number]] (run "(t.a" {:t {"a[b]" 1}}))
     (fennel.metadata:set f :fnl/docstring (string.rep "é" 80))
     (let [[[_ _ help]] (run "(lib.f" {:lib {: f}})]
       (is (<= (length help) 61))
@@ -148,5 +155,7 @@
     (is= "(lib.f x)\n  Do it." (complete.doc-at "(lib.f \"a b" 11 env))
     (is= "lib.n: number, undocumented" (complete.doc-at "lib.n" 5 env))
     (is= nil (complete.doc-at "nope" 4 env))
+    (is= nil (complete.doc-at "..." 3 env))
+    (is= nil (complete.doc-at "when.nonsense" 13 env))
     (is= nil (complete.doc-at "" 0 env))
     (is= "lib: local" (complete.doc-at "(let [lib 1] lib" 16 env)))}

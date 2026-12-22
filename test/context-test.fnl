@@ -39,23 +39,35 @@
     (is= [:k :v] (locals "(each [k v (pairs t)] "))
     (is= [:x] (locals "(icollect [_ x (ipairs t) &until done] "))
     (is= [:acc :x] (locals "(accumulate [acc zero _ x (ipairs t)] "))
+    (is= [:i :sum] (locals "(faccumulate [sum 0 i 1 n] (+ sum "))
     (is= [:i] (locals "(for [i 1 n] "))
     (is= [] (locals "(each [x (ipairs "))
     (is= [:x] (locals "(each [x (ipairs t) &until (= ")))
 
  :definitions
- #(is= [:g :x :y] (locals "(do (local x 1) (var (y) 2) (fn g [z] z) (fn [q] q) "))
+ #(do
+    (is= [:g :x :y] (locals "(do (local x 1) (var (y) 2) (fn g [z] z) (fn [q] q) "))
+    ;; A definition is not visible inside its own value.
+    (is= [] (locals "(local x (+ x")))
 
  :case-patterns
  #(do
     (is= [:x] (locals "(case v [x] "))
-    ;; In a pattern, and after an earlier clause.
+    (is= [:x] (locals "(case v [x] (+ "))
+    ;; Still in the pattern, and after an earlier clause.
+    (is= [] (locals "(case v [x "))
     (is= [] (locals "(case v [x] x "))
-    (is= [:y] (locals "(case v [x] x (where [y] (= 1 1)) ")))
+    (is= [] (locals "(case v [x] (+ x 1) "))
+    (is= [:y] (locals "(case v [x] x (where [y] (valid? y)) (+ "))
+    (is= [:y] (locals "(case v (where [y] (valid? "))
+    (is= [] (locals "(match v (= existing) (+ ")))
 
  :position
  #(do
     (is= :foo (. (analyze "(foo 1 (bar) ") :head))
+    (is= :foo (. (analyze "(foo 1 (bar) ") :call-head))
+    (is= :import-macros (. (analyze "(import-macros {:a") :head))
+    (is= nil (. (analyze "(import-macros {:a") :call-head))
     (is= :require (. (analyze "(pcall require :a") :previous))
     (is= :string (. (analyze "(f \"ab") :inside))
     (is= :ab (. (analyze "(f \"ab") :string))

@@ -55,9 +55,12 @@ the REPL's saved locals, which shadow globals, or else is looked up in env."
 (fn lookup-syntax [scope name]
   "The special form or macro called name, if any. Macros may be in a table."
   (or (. scope.specials name)
-      (accumulate [t scope.macros part (name:gmatch "[^.]+")
-                   &until (not= :table (type t))]
-        (. t part))))
+      (let [found (accumulate [t scope.macros part (name:gmatch "[^.]+")
+                               &until (= nil t)]
+                    (when (= :table (type t))
+                      (. t part)))]
+        (when (not= found scope.macros)
+          found))))
 
 (fn escape [s]
   "Keep isocline from treating brackets as style markup."
@@ -82,7 +85,7 @@ docstring if it has them, else its type."
                                           (tostring arg))
                                         " ")
                           ")")))
-      (case (and docstring (docstring:match "[^\n]+"))
+      (case (and docstring (docstring:match "[^\r\n]+"))
         line (table.insert parts line))
       (if (next parts) (escape (shorten (table.concat parts "  ") 60))
           (type value)))))
@@ -106,16 +109,17 @@ docstring if it has them, else its type."
       out)
     _ []))
 
-(fn module-candidates [{: inside : string : head : previous} word list-dir]
+(fn module-candidates [{: inside : string : call-head : previous} word list-dir]
   "Candidates when a module name is being typed, as a :keyword or in a string,
 and the text they replace. Returns nil in any other place."
-  (let [loader (if (= previous :require) previous head)
+  (let [loader (when call-head
+                 (if (= previous :require) previous call-head))
         macros? (. module-loaders (or loader ""))
         (sigil stem) (if (= inside :string) (values "" string)
                          (= ":" (word:sub 1 1)) (values ":" (word:sub 2)))]
     (when (and (not= nil macros?) stem (not (stem:find "[%s\"]")))
       (values (icollect [_ name (ipairs (modules.find stem macros? list-dir))]
-                {1 (.. sigil name) :display name})
+                {1 (.. sigil name) :display (escape name)})
               (.. sigil stem)))))
 
 (fn symbol-candidates [word fennel-completer env scope locals]
@@ -150,7 +154,9 @@ the REPL's compiler scope, and :list-dir, needed to find modules on disk."
           (table.sort candidates #(< (. $1 1) (. $2 1)))
           (values (icollect [_ [c value help] (ipairs candidates)]
                     {1 c
-                     :display (case (c:match "[.:]([^.:]+)$") last last _ c)
+                     :display (escape (case (c:match "[.:]([^.:]+)$")
+                                        last last
+                                        _ c))
                      :help (or help (describe value))})
                   (length word))))))
 
