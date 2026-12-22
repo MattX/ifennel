@@ -70,6 +70,7 @@ static const char* help[] = {
   "^y",         "redo",
   //"^C",         "done with empty input",
   //"F1",         "show this help",
+  "^o,alt-h",   "show documentation for the symbol at the cursor",
   "tab",        "try to complete the current input",
   "","",
   "","In the completion menu:",
@@ -134,6 +135,21 @@ static void edit_show_help(ic_env_t* env, editor_t* eb) {
     }
   }
 
+  eb->cur_rows = 0;
+  eb->cur_row = 0;
+  edit_refresh(env, eb);
+}
+
+// (ifennel patch) show what the inspector has to say above the prompt
+static void edit_inspect(ic_env_t* env, editor_t* eb) {
+  const char* text = (env->inspector == NULL ? NULL :
+                        env->inspector(sbuf_string(eb->input), (long)eb->pos, env->inspector_arg));
+  if (text == NULL) {
+    term_beep(env->term);
+    return;
+  }
+  edit_clear(env, eb);
+  bbcode_println(env->bbcode, text);
   eb->cur_rows = 0;
   eb->cur_row = 0;
   edit_refresh(env, eb);

@@ -995,6 +995,10 @@ static char* edit_line( ic_env_t* env, const char* prompt_text )
       case KEY_F1:
         edit_show_help(env, &eb);
         break;
+      case KEY_CTRL_O:
+      case WITH_ALT('h'):
+        edit_inspect(env, &eb);
+        break;
 
       // navigation
       case KEY_LEFT:

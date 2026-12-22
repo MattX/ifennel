@@ -35,6 +35,7 @@ END = "\x05"  # Ctrl-E
 TAB = "\t"
 CTRL_C = "\x03"
 CTRL_D = "\x04"
+CTRL_O = "\x0f"
 
 ESCAPES = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\r")
 
@@ -187,6 +188,34 @@ class ReplTest(unittest.TestCase):
         repl.expect(r"\(string\.format")
         repl.type(' "<%d>" 5)' + ENTER)
         repl.expect(r'Out\[1\]: "<5>"')
+
+    def test_tab_completes_name_bound_in_form(self):
+        repl = self.start()
+        repl.type("(let [my-long-name 3] (+ 1 my-lo" + TAB)
+        repl.expect(r"\(\+ 1 my-long-name")
+        repl.type("))" + ENTER)
+        repl.expect(r"Out\[1\]: 4\n")
+
+    def test_tab_completes_module(self):
+        self.write("mymodule.fnl", "{:answer 42}\n")
+        repl = self.start()
+        repl.type("(. (require :mymo" + TAB)
+        repl.expect(r"require :mymodule")
+        repl.type(") :answer)" + ENTER)
+        repl.expect(r"Out\[1\]: 42\n")
+
+    def test_ctrl_o_shows_docs_and_keeps_input(self):
+        repl = self.start()
+        repl.enter('(fn add [a [b]] "Add [them]." (+ a b))', 1)
+        repl.enter('(macro twice [x] "Do it twice." `(do ,x ,x))', 2)
+        repl.type("(add" + CTRL_O)
+        repl.expect(r"\(add a \[b\]\)\n\s+Add \[them\]\.\n")
+        repl.expect(r"In \[3\]: \(add")
+        repl.type(" 1 [2])" + ENTER)
+        repl.expect(r"Out\[3\]: 3\n")
+        repl.expect(r"In \[4\]: ")
+        repl.type("(twice " + CTRL_O)
+        repl.expect(r"\(twice x\)\n\s+Do it twice\.\n")
 
     # Ctrl-C works through a debug hook, and LuaJIT does not run hooks inside
     # compiled loops, so a tight loop cannot be interrupted there.

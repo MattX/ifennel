@@ -48,8 +48,8 @@
   close)
 
 (fn tokenize [s]
-  "Returns tokens ({:kind :start :stop}, inclusive byte offsets) and whether
-the input is an incomplete form (open delimiters or an unterminated string)."
+  "Returns tokens ({:kind :start :stop}, inclusive byte offsets, and :open? for
+an unterminated string) and whether the input is an incomplete form (open delimiters or an unterminated string)."
   (let [tokens []
         n (length s)]
     (var i 1)
@@ -70,7 +70,8 @@ the input is an incomplete form (open delimiters or an unterminated string)."
                       (emit :string i close)
                       (set i (+ close 1)))
               nil (do
-                    (emit :string i n)
+                    (table.insert tokens
+                                  {:kind :string :start i :stop n :open? true})
                     (set open-string? true)
                     (set i (+ n 1))))
             (. delim-depth c)

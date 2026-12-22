@@ -117,6 +117,7 @@ local function isocline_repl(ic, options)
   local submitted_3f = false
   local command_3f = false
   local fennel_completer = nil
+  local scope = nil
   local function prompt()
     return ("In \\[" .. n .. "]")
   end
@@ -222,18 +223,40 @@ local function isocline_repl(ic, options)
   end
   setup_editor(ic)
   local function _31_(input)
-    return complete.complete(input, fennel_completer, env)
+    return complete.complete(input, fennel_completer, env, {scope = scope, ["list-dir"] = ic.list_dir})
   end
   ic.set_completer(_31_)
+  local function _32_(input, pos)
+    local case_33_ = complete["doc-at"](input, pos, env, scope)
+    if (nil ~= case_33_) then
+      local doc = case_33_
+      return ("[ic-info]" .. complete.escape(doc) .. "[/]")
+    else
+      return nil
+    end
+  end
+  ic.set_inspector(_32_)
+  do
+    local init = opts.init
+    local function _35_(repl_opts, depth)
+      scope = repl_opts.scope
+      if init then
+        return init(repl_opts, depth)
+      else
+        return nil
+      end
+    end
+    opts.init = _35_
+  end
   opts.readChunk = read_chunk
   opts.onValues = on_values
   opts.onError = on_error
-  local function _32_(_241)
+  local function _37_(_241)
     fennel_completer = _241
     return nil
   end
-  opts.registerCompleter = _32_
-  print((fennel["runtime-version"]() .. sgr("90", "  (,help for commands, Ctrl-D to exit)")))
+  opts.registerCompleter = _37_
+  print((fennel["runtime-version"]() .. sgr("90", "  (,help for commands, Ctrl-O for docs, Ctrl-D to exit)")))
   local resume = coroutine.resume
   local wrap = coroutine.wrap
   coroutine.resume, coroutine.wrap = ic.track_coroutines(resume, wrap)
@@ -243,12 +266,12 @@ local function isocline_repl(ic, options)
 end
 local function start(_3fopts)
   local opts = (_3fopts or {})
-  local case_33_, case_34_ = pcall(require, "ifennel.isocline")
-  if ((case_33_ == true) and (nil ~= case_34_)) then
-    local ic = case_34_
+  local case_38_, case_39_ = pcall(require, "ifennel.isocline")
+  if ((case_38_ == true) and (nil ~= case_39_)) then
+    local ic = case_39_
     return isocline_repl(ic, opts)
-  elseif ((case_33_ == false) and (nil ~= case_34_)) then
-    local err = case_34_
+  elseif ((case_38_ == false) and (nil ~= case_39_)) then
+    local err = case_39_
     if os.getenv("IFENNEL_DEBUG") then
       io.stderr:write(err, "\n")
     else
@@ -260,28 +283,28 @@ local function start(_3fopts)
 end
 local function main(args)
   local cli = require("ifennel.cli")
-  local case_37_, case_38_ = cli.parse((args or {}))
-  if ((case_37_ == nil) and (nil ~= case_38_)) then
-    local err = case_38_
+  local case_42_, case_43_ = cli.parse((args or {}))
+  if ((case_42_ == nil) and (nil ~= case_43_)) then
+    local err = case_43_
     io.stderr:write("ifennel: ", err, "\n", "Try 'ifennel --help' for more information.\n")
     return os.exit(2)
-  elseif ((_G.type(case_37_) == "table") and (case_37_["help?"] == true)) then
+  elseif ((_G.type(case_42_) == "table") and (case_42_["help?"] == true)) then
     return print(cli.usage)
-  elseif ((_G.type(case_37_) == "table") and (case_37_["version?"] == true)) then
+  elseif ((_G.type(case_42_) == "table") and (case_42_["version?"] == true)) then
     return print(("ifennel " .. cli.version .. " (" .. fennel["runtime-version"]() .. ")"))
-  elseif (nil ~= case_37_) then
-    local parsed = case_37_
-    local case_39_, case_40_
-    local function _41_()
+  elseif (nil ~= case_42_) then
+    local parsed = case_42_
+    local case_44_, case_45_
+    local function _46_()
       return cli.apply(parsed)
     end
-    case_39_, case_40_ = xpcall(_41_, fennel.traceback)
-    if ((case_39_ == true) and (nil ~= case_40_)) then
-      local options = case_40_
+    case_44_, case_45_ = xpcall(_46_, fennel.traceback)
+    if ((case_44_ == true) and (nil ~= case_45_)) then
+      local options = case_45_
       return start(options)
-    elseif (true and (nil ~= case_40_)) then
-      local _ = case_39_
-      local err = case_40_
+    elseif (true and (nil ~= case_45_)) then
+      local _ = case_44_
+      local err = case_45_
       io.stderr:write(tostring(err), "\n")
       return os.exit(1)
     else
