@@ -28,16 +28,16 @@
   found)
 
 (fn resolve [env path]
-  "Look up a path like string.format or s:upper in env, falling back to the
-REPL's saved locals for the first segment."
+  "Look up a path like string.format or s:upper. The first segment is one of
+the REPL's saved locals, which shadow globals, or else is looked up in env."
   (var v nil)
   (var first? true)
   (each [part (path:gmatch "[^.:]+")]
     (set v (if first?
                (let [locals (rawget env :___replLocals___)]
-                 (case (lookup env part)
-                   nil (case (lookup locals part)
-                         nil (lookup locals (fennel.mangle part))
+                 (case (lookup locals part)
+                   nil (case (lookup locals (fennel.mangle part))
+                         nil (lookup env part)
                          found found)
                    found found))
                (field v part)))

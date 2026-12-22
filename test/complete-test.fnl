@@ -48,6 +48,10 @@
  #(let [env {:___replLocals___ {:my-var {:k 1}}}]
     (is= [:my-var.k] (completions "(my-var.k" env)))
 
+ :local-shadows-global
+ #(let [env {:s {:global 1} :___replLocals___ {:s {:local 1}}}]
+    (is= [:s.local] (completions "(s." env)))
+
  :keywords-not-completed
  #(let [(entries del) (run "(foo :ab" {} #(error "not called"))]
     (is= [] entries)

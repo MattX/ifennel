@@ -34,11 +34,11 @@ local function resolve(env, path)
   for part in path:gmatch("[^.:]+") do
     if first_3f then
       local locals = rawget(env, "___replLocals___")
-      local case_3_ = lookup(env, part)
+      local case_3_ = lookup(locals, part)
       if (case_3_ == nil) then
-        local case_4_ = lookup(locals, part)
+        local case_4_ = lookup(locals, fennel.mangle(part))
         if (case_4_ == nil) then
-          v = lookup(locals, fennel.mangle(part))
+          v = lookup(env, part)
         elseif (nil ~= case_4_) then
           local found = case_4_
           v = found
